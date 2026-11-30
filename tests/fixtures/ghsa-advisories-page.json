@@ -1,0 +1,20 @@
+[
+  {
+    "ghsa_id": "GHSA-2222-3333-4444",
+    "cve_id": "CVE-2099-9001",
+    "html_url": "https://example.com/ghsa/demo-1",
+    "identifiers": [{"type": "GHSA", "value": "GHSA-2222-3333-4444"}],
+    "vulnerabilities": [{
+      "package": {"ecosystem": "pip", "name": "Demo_Package"},
+      "vulnerable_version_range": ">=1.0.0,<1.2.0",
+      "first_patched_version": "1.2.0"
+    }],
+    "cvss_severities": {
+      "cvss_v3": {"vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N", "score": 7.5},
+      "cvss_v4": {"vector_string": null, "score": 0}
+    },
+    "references": ["https://example.com/ghsa/demo-1"],
+    "updated_at": "2099-01-01T00:00:00Z",
+    "withdrawn_at": null
+  }
+]
