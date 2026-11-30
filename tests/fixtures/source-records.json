@@ -1,0 +1,71 @@
+[
+  {
+    "source": "osv",
+    "source_id": "PYSEC-2099-1",
+    "aliases": [
+      "CVE-2099-9001"
+    ],
+    "affected": [
+      {
+        "ecosystem": "PyPI",
+        "package": "demo-package",
+        "ranges": [
+          {
+            "kind": "events",
+            "events": [
+              {
+                "introduced": "1.0.0"
+              },
+              {
+                "fixed": "1.2.0"
+              }
+            ]
+          }
+        ],
+        "fixed_versions": [
+          "1.2.0"
+        ]
+      }
+    ],
+    "cvss": [],
+    "references": [
+      "https://example.com/osv/demo-1"
+    ],
+    "updated_at": "2099-01-01T00:00:00Z",
+    "withdrawn_at": null
+  },
+  {
+    "source": "ghsa",
+    "source_id": "GHSA-2222-3333-4444",
+    "aliases": [
+      "CVE-2099-9001"
+    ],
+    "affected": [
+      {
+        "ecosystem": "PyPI",
+        "package": "demo-package",
+        "ranges": [
+          {
+            "kind": "expression",
+            "expression": ">=1.0.0,<1.2.0"
+          }
+        ],
+        "fixed_versions": [
+          "1.2.0"
+        ]
+      }
+    ],
+    "cvss": [
+      {
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        "score": 7.5
+      }
+    ],
+    "references": [
+      "https://example.com/ghsa/demo-1"
+    ],
+    "updated_at": "2099-01-01T00:00:00Z",
+    "withdrawn_at": null
+  }
+]
