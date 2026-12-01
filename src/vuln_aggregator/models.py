@@ -1,5 +1,9 @@
 """JSON-compatible records and interfaces shared by the three modules."""
 
+import math
+import re
+from copy import deepcopy
+from datetime import UTC, datetime
 from typing import Literal, Protocol, TypedDict
 
 Source = Literal["osv", "ghsa", "nvd", "cisa_kev", "cnnvd"]
@@ -139,3 +143,89 @@ class Repository(Protocol):
     ) -> list[Vulnerability]: ...
 
     def get_sync_state(self, source: Source, scope_key: str) -> SyncState | None: ...
+
+
+SOURCES = frozenset(("osv", "ghsa", "nvd", "cisa_kev", "cnnvd"))
+
+
+def normalize_identifier(value: str) -> str:
+    """Advisory identifiers are compared without case or surrounding spaces."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Expected a non-empty identifier")
+    return value.strip().upper()
+
+
+def normalize_ecosystem(value: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Expected a non-empty ecosystem")
+    value = value.strip()
+    return "PyPI" if value.casefold() == "pypi" else value
+
+
+def normalize_package(value: str, ecosystem: str = "PyPI") -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Expected a non-empty package")
+    value = value.strip()
+    return re.sub(r"[-_.]+", "-", value).lower() if normalize_ecosystem(ecosystem) == "PyPI" else value
+
+
+def utc_timestamp(value: str) -> str:
+    """Accept aware ISO 8601 timestamps and serialize them in UTC."""
+    if not isinstance(value, str):
+        raise ValueError("Expected an ISO 8601 timestamp")
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError("Timestamp must include a UTC offset")
+    return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def _strings(values: list[str]) -> list[str]:
+    if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+        raise ValueError("Expected a list of strings")
+    return values
+
+
+def normalize_record(record: SourceRecord) -> SourceRecord:
+    """Copy and validate contract data without changing version expressions."""
+    result = deepcopy(record)
+    if result["source"] not in SOURCES:
+        raise ValueError("Unknown source")
+    result["source_id"] = normalize_identifier(result["source_id"])
+    result["aliases"] = sorted({normalize_identifier(value) for value in _strings(result["aliases"])})
+    result["references"] = sorted(set(_strings(result["references"])))
+    for field in ("updated_at", "withdrawn_at"):
+        if result[field] is not None:
+            result[field] = utc_timestamp(result[field])
+    for field in ("affected", "cvss"):
+        if not isinstance(result[field], list):
+            raise ValueError(f"Expected a list for {field}")
+    for entry in result["affected"]:
+        entry["ecosystem"] = normalize_ecosystem(entry["ecosystem"])
+        entry["package"] = normalize_package(entry["package"], entry["ecosystem"])
+        entry["fixed_versions"] = sorted(set(_strings(entry["fixed_versions"])))
+        if not isinstance(entry["ranges"], list):
+            raise ValueError("Expected version ranges")
+        for version_range in entry["ranges"]:
+            if version_range["kind"] == "expression":
+                if not isinstance(version_range["expression"], str):
+                    raise ValueError("Expected a version expression")
+            elif version_range["kind"] == "events":
+                events = version_range["events"]
+                if not isinstance(events, list):
+                    raise ValueError("Expected version events")
+                for event in events:
+                    if not isinstance(event, dict) or len(event) != 1:
+                        raise ValueError("Expected a single version event")
+                    key, value = next(iter(event.items()))
+                    if key not in {"introduced", "fixed", "last_affected", "limit"} or not isinstance(value, str):
+                        raise ValueError("Invalid version event")
+            else:
+                raise ValueError("Unknown version range kind")
+    for metric in result["cvss"]:
+        for field in ("version", "vector"):
+            if metric[field] is not None and not isinstance(metric[field], str):
+                raise ValueError(f"Expected CVSS {field} text")
+        number = metric["score"]
+        if number is not None and (type(number) not in (int, float) or not math.isfinite(number) or not 0 <= number <= 10):
+            raise ValueError("CVSS score must be between 0 and 10")
+    return result

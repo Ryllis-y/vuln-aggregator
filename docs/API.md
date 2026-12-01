@@ -129,3 +129,50 @@ B 向 C 提供除 `priority` 外的条目字段。C 加入评分后形成以下�
   ]
 }
 ```
+
+
+## B 模块实现与交接
+
+共享数据仍采用 `TypedDict` 和普通 JSON 对象，字段保持兼容 A 的适配器与 C 的评分、CLI。具体实现为 `vuln_aggregator.storage.Repository`；`models.Repository` 继续作为调用方可使用的协议类型。
+
+```python
+from vuln_aggregator.storage import Repository
+
+with Repository("vulnerabilities.sqlite3") as repository:
+    summary = repository.apply_batch(batch)
+    items = repository.query(ecosystem="pypi", package="Demo_Package")
+    state = repository.get_sync_state("osv", batch["scope_key"])
+```
+
+- `Repository(path=":memory:")` 支持内存库或文件路径；文件的父目录须已存在。上下文退出时关闭连接，也可显式调用 `close()`。
+- `normalize_identifier` 去除编号首尾空白并转大写；`normalize_ecosystem` 将大小写不同的 PyPI 统一为 `PyPI`；`normalize_package` 对 PyPI 使用小写，并把连续 `-`、`_`、`.` 归一为 `-`。其他生态只去除首尾空白。写入、合并和查询使用相同规则；版本表达式及版本事件保持原文。
+- 时间接受带时区的 ISO 8601 字符串，统一输出 UTC 的 `Z` 形式；无时区时间拒绝写入。同一来源记录的较旧 `updated_at` 不覆盖较新版本，已有更新时间时也不被未知时间覆盖。重复记录按规范化后的 `(source, source_id)` 计数。
+- `inserted`、`updated`、`unchanged` 统计本批去重后的来源记录。快照取消一个范围的引用、但记录仍属于其他范围时，`removed` 为 0；最后一个范围移除、实际删除来源记录时才计为 1。增量空批保留旧记录，快照空批清空本范围。
+- 混合来源的批次、非法模式、重复编号且内容互相矛盾的批次，以及会使本来源/范围检查点回退的批次均抛出 `ValueError`。其他无效结构也可能抛出 `KeyError` 或 `TypeError`。数据库错误原样抛出供同步编排记录。失败不会推进任何成功检查点。
+- SQLite 保存来源记录、范围引用、聚合结果、检查点和最新完整 KEV 快照。`BEGIN IMMEDIATE` 串行化写入；来源增删改、聚合重建、KEV 快照及成功检查点在一个事务内提交或全部回滚。
+- 撤回记录仍保存于来源表及其范围引用中，但不用于有效聚合、别名连通或评分证据。后续更高版本可恢复有效状态。快照删除时按范围生命周期清理记录。
+- `query()` 返回按 `canonical_id` 排序的独立 JSON 对象；两个筛选条件必须命中同一个受影响包。它不执行优先级评分，C 可对结果调用 `score` 后排序。只含 KEV 证据、没有包信息的条目不会命中包筛选。
+
+### 冲突与 KEV 约定
+
+`warnings` 是稳定、可用于展示的代码列表：
+
+| 代码 | 含义 |
+| --- | --- |
+| `conflicting_cve_aliases` | 别名连通分量涉及多个 CVE；按明确 CVE 分组，未确认归属的记录独立，歧义别名不输出为已确认等价编号。 |
+| `conflicting_fixed_versions` | 同包的非空修复版本集合不同。 |
+| `differing_version_ranges` | 同包、同种表示方式的版本范围不同，须人工比较；不表示已证明语义互斥。 |
+| `conflicting_cvss_scores` | 同一 CVSS 版本给出了不同分数。 |
+| `conflicting_cvss_vectors` | 同一 CVSS 版本给出了不同向量。 |
+
+不会尝试把版本事件换算成表达式，或证明两个范围等价；各项证据及来源并存。一个记录同时声称多个 CVE 时，使用内部 ID，避免随机选取 CVE。
+
+CISA KEV 批次必须声明 `snapshot`，由适配器保证它是完整目录。仓储不能仅凭批次字段验证上游分页完整性。采用所有成功 KEV 批次中 `through` 最新的目录；较旧的其他范围快照不会覆盖它，也不会把旧 KEV 来源证据带回有效结果。空完整目录能够确认未收录。目录中的多 CVE 歧义记录不能用于证明这些 CVE 已收录或未收录，匹配结果保持未知并保留快照时间。
+
+离线调用 `aggregate(records, kev_snapshot=complete_batch)` 可使用同样的 KEV 规则；未提供完整快照时不推断 KEV 的否定状态。
+
+### 合成样本与验证
+
+[来源批次](../tests/fixtures/source-batches.json) 包含原有 OSV、GHSA 两条输入及空的完整 KEV 目录；[聚合结果](../tests/fixtures/expected-vulnerabilities.json) 不含 C 的 `priority`，可直接用于评分与查询联调。两条输入合并为一个 CVE，保留两个来源及两份版本证据，KEV 为 `false`。这些编号、包、链接和时间均为合成数据。
+
+在仓库根目录执行原 README 测试命令，`tests/test_merge.py`、`tests/test_storage.py` 覆盖 B 的验收项，包括通过 SQLite 触发器制造真实写入异常并验证回滚。首版对限定样本在每批成功导入时重建聚合、查询时按包过滤；大规模目录的索引和增量聚合可后续优化。CLI、评分与同步编排由 C 接入。

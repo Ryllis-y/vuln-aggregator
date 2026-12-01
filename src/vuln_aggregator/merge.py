@@ -1,11 +1,12 @@
-"""An in-memory baseline for merging valid fixture records by explicit IDs."""
+"""Deterministic explicit-alias merging with source evidence and KEV state."""
 
+import json
 import re
 from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
 
-from .models import SourceRecord, Vulnerability
+from .models import SourceBatch, SourceRecord, Vulnerability, normalize_record, utc_timestamp
 
 CVE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}")
 
@@ -36,18 +37,30 @@ def as_vulnerability(
         "references": sorted({url for record in records for url in record["references"]}),
         "kev": None,
         "kev_as_of": None,
-        "warnings": warnings,
+        "warnings": sorted(set(warnings) | evidence_warnings(records)),
     }
 
 
-def aggregate(records: Iterable[SourceRecord]) -> list[Vulnerability]:
+def aggregate(
+    records: Iterable[SourceRecord], *, kev_snapshot: SourceBatch | None = None
+) -> list[Vulnerability]:
+    records = list(records)
+    if kev_snapshot is not None:
+        if kev_snapshot["source"] != "cisa_kev" or kev_snapshot["mode"] != "snapshot":
+            raise ValueError("KEV state requires a complete CISA KEV snapshot")
+        # A complete catalog supersedes KEV evidence from older overlapping scopes.
+        records = [record for record in records if record["source"] != "cisa_kev"]
+        records.extend(kev_snapshot["records"])
     latest: dict[tuple[str, str], SourceRecord] = {}
-    for record in records:
+    for raw in records:
+        record = normalize_record(raw)
         key = (record["source"], record["source_id"])
         previous = latest.get(key)
         previous_time = previous["updated_at"] if previous else None
         current_time = record["updated_at"]
         if previous_time and (not current_time or datetime.fromisoformat(current_time) < datetime.fromisoformat(previous_time)):
+            continue
+        if previous and current_time == previous_time and json.dumps(record, sort_keys=True) < json.dumps(previous, sort_keys=True):
             continue
         latest[key] = record
 
@@ -102,4 +115,57 @@ def aggregate(records: Iterable[SourceRecord]) -> list[Vulnerability]:
             result["aliases"] = [alias for alias in result["aliases"] if alias_owners[alias] == 1 and not CVE.fullmatch(alias)]
             results.append(result)
 
+    if kev_snapshot is not None:
+        apply_kev_state(results, kev_snapshot)
     return sorted(results, key=lambda item: item["canonical_id"])
+
+
+def evidence_warnings(records: list[SourceRecord]) -> set[str]:
+    """Flag differing comparable evidence; never equate events and expressions."""
+    fixed: dict[tuple[str, str], set[str]] = defaultdict(set)
+    ranges: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+    scores: dict[str, set[float]] = defaultdict(set)
+    vectors: dict[str, set[str]] = defaultdict(set)
+    for record in records:
+        for item in record["affected"]:
+            key = (item["ecosystem"], item["package"])
+            if item["fixed_versions"]:
+                fixed[key].add(json.dumps(sorted(item["fixed_versions"])))
+            for kind in {entry["kind"] for entry in item["ranges"]}:
+                values = sorted(json.dumps(entry, sort_keys=True) for entry in item["ranges"] if entry["kind"] == kind)
+                ranges[(*key, kind)].add(json.dumps(values))
+        for metric in record["cvss"]:
+            if metric["version"] is not None:
+                if metric["score"] is not None:
+                    scores[metric["version"]].add(metric["score"])
+                if metric["vector"] is not None:
+                    vectors[metric["version"]].add(metric["vector"])
+    return {
+        warning for warning, groups in (
+            ("conflicting_fixed_versions", fixed),
+            ("differing_version_ranges", ranges),
+            ("conflicting_cvss_scores", scores),
+            ("conflicting_cvss_vectors", vectors),
+        ) if any(len(values) > 1 for values in groups.values())
+    }
+
+
+def apply_kev_state(results: list[Vulnerability], snapshot: SourceBatch) -> None:
+    known: set[str] = set()
+    uncertain: set[str] = set()
+    for raw in snapshot["records"]:
+        record = normalize_record(raw)
+        if record["withdrawn_at"] is not None:
+            continue
+        values = cves(identifiers(record))
+        if len(values) == 1:
+            known.update(values)
+        else:
+            uncertain.update(values)
+    as_of = utc_timestamp(snapshot["through"])
+    for item in results:
+        # Conflicted multi-CVE records have an internal ID and no confirmed CVE.
+        values = cves({item["canonical_id"], *item["aliases"]})
+        if values:
+            item["kev"] = True if values & known else None if values & uncertain else False
+            item["kev_as_of"] = as_of
