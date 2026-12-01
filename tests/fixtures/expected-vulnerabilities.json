@@ -1,0 +1,74 @@
+[
+  {
+    "canonical_id": "CVE-2099-9001",
+    "aliases": [
+      "GHSA-2222-3333-4444",
+      "PYSEC-2099-1"
+    ],
+    "sources": [
+      {
+        "source": "ghsa",
+        "source_id": "GHSA-2222-3333-4444"
+      },
+      {
+        "source": "osv",
+        "source_id": "PYSEC-2099-1"
+      }
+    ],
+    "affected": [
+      {
+        "source": "ghsa",
+        "source_id": "GHSA-2222-3333-4444",
+        "ecosystem": "PyPI",
+        "package": "demo-package",
+        "ranges": [
+          {
+            "kind": "expression",
+            "expression": ">=1.0.0,<1.2.0"
+          }
+        ],
+        "fixed_versions": [
+          "1.2.0"
+        ]
+      },
+      {
+        "source": "osv",
+        "source_id": "PYSEC-2099-1",
+        "ecosystem": "PyPI",
+        "package": "demo-package",
+        "ranges": [
+          {
+            "kind": "events",
+            "events": [
+              {
+                "introduced": "1.0.0"
+              },
+              {
+                "fixed": "1.2.0"
+              }
+            ]
+          }
+        ],
+        "fixed_versions": [
+          "1.2.0"
+        ]
+      }
+    ],
+    "cvss": [
+      {
+        "source": "ghsa",
+        "source_id": "GHSA-2222-3333-4444",
+        "version": "3.1",
+        "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        "score": 7.5
+      }
+    ],
+    "references": [
+      "https://example.com/ghsa/demo-1",
+      "https://example.com/osv/demo-1"
+    ],
+    "kev": false,
+    "kev_as_of": "2099-01-02T00:00:00Z",
+    "warnings": []
+  }
+]
