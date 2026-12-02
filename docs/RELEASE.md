@@ -67,4 +67,4 @@ sync until 2026-12-02T09:39:31Z: 5 ok, 0 failed, 0 unavailable, 0 skipped
 
 - CNNVD 完整数据需要官方数据合作或 OpenAPI 授权，本版只覆盖匿名可见范围。
 - NVD 的 CPE 产品坐标没有并入 `affected`，包级查询不含 CPE 命中。
-- 许可证文件尚未添加，需小组确认后补齐。
+- PR #2 尚未合并；完整待办见 [`BACKLOG.md`](BACKLOG.md)。

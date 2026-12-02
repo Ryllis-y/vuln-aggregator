@@ -89,10 +89,21 @@
 
 ## 合规与凭据
 
+2026-12-02 逐站核对了 `robots.txt`：
+
+| 来源 | robots.txt | 核对结论 |
+| --- | --- | --- |
+| OSV | `api.osv.dev/robots.txt` 404 | 无 robots 规则；按公开 API 文档与合理频率调用 |
+| GitHub | `api.github.com/robots.txt` 404 | 无 robots 规则；遵守 REST API 配额（匿名 60 次/小时，token 5000 次/小时） |
+| NVD | `services.nvd.nist.gov/robots.txt` 404 | 无 robots 规则；遵守 NVD API 使用条款，匿名 5 次/30 秒（key 50 次/30 秒），适配器已按此退避 |
+| CISA | `www.cisa.gov/robots.txt` 200 | 禁止 `/core/`、`/profiles/`、`/admin/` 等路径，未禁止 `/sites/default/files/feeds/`；KEV JSON 为官方公开下载 |
+| CNNVD | `www.cnnvd.org.cn/robots.txt` 返回 SPA 页面（903 字节） | 没有实际 robots 规则；匿名签名接口是站点前端自用，批量采集前应先确认站点条款，正式使用建议申请官方数据合作 |
+
+其它要求：
+
 - 请求带项目 User-Agent，遵守各站点配额；NVD 与 GitHub 的间隔在适配器里显式退避。
 - 仓库不保存任何令牌。`GITHUB_TOKEN`、`NVD_API_KEY` 从环境变量读取，可放本地 `.env`（已被 `.gitignore` 忽略）或 CI Secrets。
-- 批量抓取前应确认各站点 robots 与服务条款。CNNVD 接口是站点自身前端所用，正式使用建议申请官方数据合作。
-- 公开仓库中的测试样本是**真实响应裁剪后**的结构样本，不含个人信息或凭据。
+- 公开仓库中的测试样本是**真实响应裁剪后**的结构样本，不含个人信息或凭据；再分发时请注明来源与抓取日期。
 
 ## 测试样本来源
 

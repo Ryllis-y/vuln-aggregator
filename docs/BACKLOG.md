@@ -1,15 +1,15 @@
 # 待办与后续工作
 
-本文是 `v0.1.0` 之后尚未完成事项的清单，按优先级分组。每一条都可以直接开成 GitHub Issue（仓库当前还没有 Issue），建议把下面的编号写进 Issue 标题，PR 里用 `Closes #N` 关联。
+本文是 `v0.1.0` 之后尚未完成事项的清单，按优先级分组。每一条都可以直接开成 GitHub Issue（已有 [#3](https://github.com/Ryllis-y/vuln-aggregator/issues/3)–[#7](https://github.com/Ryllis-y/vuln-aggregator/issues/7) 五个模块/联调 Issue），建议把下面的编号写进 Issue 标题，PR 里用 `Closes #N` 关联。
 
 优先级含义：**P0** 阻塞验收或交付，**P1** 协作与合规，**P2** 功能增强，**P3** 工程化优化。
 
 | 组 | 数量 | 说明 |
 | --- | --- | --- |
-| P0 | 4 | 合并、许可证、版本号、计划任务实测 |
-| P1 | 5 | Issue、PR 拆分、条款核对、凭据、Release 资产 |
+| P0 | 1 | 合并 PR #2 |
+| P1 | 1 | 申请访问凭据 |
 | P2 | 7 | CNNVD、CPE、CVSS 4.0、导出范围、EPSS、多生态、报告消费 |
-| P3 | 6 | 性能、打包、CI、数据质量、日志、备份 |
+| P3 | 4 | 性能、数据质量、日志、备份与迁移 |
 
 ---
 
@@ -17,70 +17,21 @@
 
 ### B1. 合并 PR #2
 
-- **现状**：PR [#2](https://github.com/Ryllis-y/vuln-aggregator/pull/2) CI 通过、`mergeable_state=clean`，已请求 `Ryllis-y`、`matt387735` 审查，尚未合并。
+- **现状**：PR [#2](https://github.com/Ryllis-y/vuln-aggregator/pull/2) CI 通过（3.11/3.12 矩阵）、`mergeable_state=clean`，已请求 `Ryllis-y`、`matt387735` 审查，尚未合并。
 - **影响**：`main` 还没有五源适配器、评分、CLI 与自动化，课程验收入口不完整。
 - **验收**：至少一位队友 approve 并合并；`main` 上能看到 `docs/RELEASE.md`；删除 `feat/v0.1.0` 与 `feat/c-scoring-cli` 两个已合并分支。
 - **负责**：队友审查，C 收尾。
-
-### B2. 添加 LICENSE
-
-- **现状**：仓库没有 `LICENSE`；`TEAM_PLAN.md` 建议 MIT，但属于小组共同决定。
-- **影响**：公开仓库已发布 Release，却没有再分发条款。
-- **验收**：`LICENSE` 文件、README 增加许可证段落、`pyproject.toml` 补 `license` 字段。
-- **负责**：小组确认后由 C 提交。
-
-### B3. 版本号与标签对齐
-
-- **现状**：Git 标签是 `v0.1.0`，但 `pyproject.toml` 仍是 `0.1.0.dev0`。
-- **影响**：安装包元数据与发布标签不一致。
-- **验收**：`pyproject.toml` 的 `version = "0.1.0"`；若需要，重新打标签并在 Release 说明中注明。
-- **负责**：C。
-
-### B4. 计划任务实测
-
-- **现状**：`scripts/schedule-sync.ps1` 只做过语法校验，没有在本机真正注册并运行过。
-- **影响**：题目第 6 项“自动化更新”缺少一次真实定时执行证据。
-- **验收**：注册任务 → `Start-ScheduledTask` → 确认 SQLite 与 `report.json` 生成 → 次日检查点沿用（`sync_state.through` 不小于前一天）。
-- **负责**：C。
 
 ---
 
 ## P1 协作与合规
 
-### C1. 补齐 Issue 与 PR 记录
-
-- **现状**：仓库 Issue 数为 0，`TEAM_PLAN.md` 要求的接口 Issue、模块 Issue、联调 Issue 都没有建。
-- **影响**：课程要求的“可回溯谁负责、为什么改、怎样验收”缺少证据。
-- **验收**：至少 1 个接口 Issue + 3 个模块 Issue + 1 个联调 Issue，PR 关联编号。
-- **负责**：三人共同，A 建适配器与接口，B 建存储/契约，C 建交付与联调。
-
-### C2. 决定是否拆分模块 PR
-
-- **现状**：当前只有一个集成 PR；`feat/c-scoring-cli` 已推送但未开 PR。
-- **影响**：课程若按模块评审，单个大 PR 的评审粒度不够。
-- **验收**：二选一——保持集成 PR，或在合并后为后续改动按模块开 PR。
-- **负责**：小组。
-
-### C3. 数据源条款与 robots 核对
-
-- **现状**：`DATA_SOURCES.md` 记录了接口与限制，但没有逐站核对 robots/服务条款的日期与结论。
-- **影响**：批量采集与再分发的合规依据不足。
-- **验收**：每个来源记录“核对日期、robots 结论、条款要点、是否允许再分发测试样本”。
-- **负责**：A。
-
 ### C4. 申请并配置访问凭据
 
 - **现状**：GitHub 匿名 60 次/小时、NVD 匿名 5 次/30 秒；仓库只支持环境变量注入，没有配置 CI Secrets。
-- **影响**：真实同步慢，NVD 阶段尤其明显。
+- **影响**：真实同步慢，NVD 阶段尤其明显（25 个 CVE 约 3–6 分钟）。
 - **验收**：`NVD_API_KEY` 加入仓库 Secrets；`GITHUB_TOKEN` 在 CI 中自动可用；文档写明申请方式。
 - **负责**：A + C。
-
-### C5. Release 资产与变更记录
-
-- **现状**：Release 只有说明文字，没有附报告样例或变更日志。
-- **影响**：验收时缺少可下载产物。
-- **验收**：Release 附 `report.json` 样例（脱敏）或增加 `CHANGELOG.md`。
-- **负责**：C。
 
 ---
 
@@ -98,7 +49,7 @@
 
 - **现状**：NVD 只贡献 CVE、CVSS 与引用，CPE 产品坐标没有进 `affected`。
 - **影响**：包级查询看不到 NVD 的 CPE 命中；某些只有 NVD 记录的漏洞在包维度不可见。
-- **验收**：设计 CPE 厂商/产品到归一化字段的映射（新增生态名或独立字段），走接口 Issue 由 B 更新契约与样本，补测试。
+- **验收**：设计 CPE 厂商/产品到归一化字段的映射（新增生态名或独立字段），走接口 Issue [#3](https://github.com/Ryllis-y/vuln-aggregator/issues/3) 由 B 更新契约与样本，补测试。
 - **负责**：B（契约）+ A（映射）。
 - **依赖**：契约变更。
 
@@ -149,20 +100,6 @@
 - **验收**：只重算受影响条目；提供 1e5 条量级的基准数据与耗时对比。
 - **负责**：B。
 
-### E2. 可安装分发包
-
-- **现状**：只能 `PYTHONPATH=src python -m vuln_aggregator`；`pyproject.toml` 没有 `[project.scripts]`。
-- **影响**：新同学要理解 `src` 布局，安装体验一般。
-- **验收**：增加 console script，验证 `pip install -e .` 后 `vuln-aggregator --help` 可用；README 补安装步骤与离线测试命令。
-- **负责**：C。
-
-### E3. CI 扩展
-
-- **现状**：只在 Python 3.12 上跑离线测试与 demo；没有覆盖率，没有定时真实同步。
-- **影响**：兼容性与长期回归保障不足。
-- **验收**：3.11/3.12 矩阵；覆盖率上报（不引入运行时依赖）；可选每晚真实同步 smoke（使用 Secrets）。
-- **负责**：C。
-
 ### E4. 数据质量规则复核
 
 - **现状**：同一 CVE 的 GHSA 与 PYSEC 两条 OSV 记录都会保留，报告 `sources` 里可能出现两个 `osv`。
@@ -172,7 +109,7 @@
 
 ### E5. 结构化日志与可观测性
 
-- **现状**：同步只在终端打印结果，`--json` 输出摘要。
+- **现状**：同步只在终端打印结果，`--json` 输出摘要；计划任务的输出不进日志文件。
 - **影响**：定时任务排障依赖人工看输出。
 - **验收**：可选增加 `--log-file` 或 JSON Lines 日志，包含来源、耗时、错误分类。
 - **负责**：C。
@@ -203,6 +140,22 @@
 - 每次发布前复核 P0/P1 是否清零。
 
 ## 已完成（归档）
+
+2026-12-02 这一轮完成：
+
+| 原编号 | 事项 | 证据 |
+| --- | --- | --- |
+| B2 | 添加 LICENSE | `LICENSE`（MIT）、README“许可证”段、`pyproject.toml` 的 `license` 字段 |
+| B3 | 版本号与标签对齐 | `pyproject.toml` 与 `cli.py --version` 均为 `0.1.0`，与标签 `v0.1.0` 一致 |
+| B4 | 计划任务实测 | 注册 `VulnAggregatorDailySync`，手动触发两次，退出码 0，生成 `vulnerabilities.sqlite3` 与 `report.json`；顺带修复 `-File` 传参把包名并成单个字符串的问题 |
+| C1 | 补齐 Issue | [#3](https://github.com/Ryllis-y/vuln-aggregator/issues/3) 接口、[#4](https://github.com/Ryllis-y/vuln-aggregator/issues/4) A、[#5](https://github.com/Ryllis-y/vuln-aggregator/issues/5) B、[#6](https://github.com/Ryllis-y/vuln-aggregator/issues/6) C、[#7](https://github.com/Ryllis-y/vuln-aggregator/issues/7) 联调 |
+| C2 | PR 拆分决策 | 保持 `feat/v0.1.0` 集成 PR；`feat/c-scoring-cli` 已推送备用，需要时再开模块 PR |
+| C3 | robots/条款核对 | `DATA_SOURCES.md` 增加 2026-12-02 的逐站核对表 |
+| C5 | Release 资产 | `report-sample.json`（222 KB）已上传到 v0.1.0 Release |
+| E2 | 可安装分发包 | `[project.scripts]` 增加 `vuln-aggregator`；在独立 venv 中 `pip install -e .` 后 `vuln-aggregator --version` 输出 `0.1.0` |
+| E3 | CI 扩展 | 矩阵改为 Python 3.11/3.12，PR #2 两次运行均通过 |
+
+更早完成的内容：
 
 | 事项 | 证据 |
 | --- | --- |

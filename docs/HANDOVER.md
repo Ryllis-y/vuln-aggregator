@@ -12,11 +12,11 @@
 | --- | --- |
 | 题目要求的六项功能 | 全部实现，见 `docs/RELEASE.md` 的验收对照 |
 | 离线测试 | 99 个，全绿，约 3 秒，不联网 |
-| 真实五源联调 | 2026-12-02 通过：OSV 60 / GHSA 30 / CNNVD 20 / KEV 1810 / NVD 12 条源记录 |
+| 真实五源联调 | 2026-12-02 通过：OSV 60 / GHSA 30 / CNNVD 20 / KEV 1810 / NVD 12–25 条源记录 |
 | CLI | `demo` / `sync` / `query` / `export`，退出码 0/1/2 |
-| 自动化 | GitHub Actions（PR 离线测试）+ Windows 计划任务（真实同步） |
-| 文档 | README、API、数据来源、运行手册、设计决策、发布说明、本交接文档 |
-| 待办 | LICENSE、PR #2 评审合并、CNNVD 完整数据授权、NVD CPE 映射（详见第 7 节） |
+| 自动化 | GitHub Actions（PR 离线测试，3.11/3.12）+ Windows 计划任务（真实同步，已注册并跑通） |
+| 文档 | README、API、数据来源、运行手册、设计决策、发布说明、待办清单、本交接文档 |
+| 待办 | PR #2 评审合并、CNNVD 完整数据授权、NVD CPE 映射（详见第 7 节与 [`BACKLOG.md`](BACKLOG.md)） |
 
 ## 2. 代码地图
 
@@ -68,7 +68,7 @@ python -m vuln_aggregator export --package requests --output report.json
 一次性验证脚本（Windows）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\sync.ps1 -Package requests -Package urllib3
+powershell -ExecutionPolicy Bypass -File scripts\sync.ps1 -Package requests,urllib3
 ```
 
 ## 4. 数据源现状
@@ -105,12 +105,13 @@ powershell -ExecutionPolicy Bypass -File scripts\sync.ps1 -Package requests -Pac
 | 事项 | 影响 | 建议 |
 | --- | --- | --- |
 | PR #2 尚未合并 | `main` 上还没有五源与 CLI | 请一位队友审查后合并，再删临时分支 |
-| 没有 `LICENSE` | 仓库无法声明再分发条款 | 小组确认许可证（TEAM_PLAN 建议 MIT），补文件并更新 README |
 | CNNVD 只有最新 20 条 | 无法枚举全库，覆盖率受限 | 申请官方 OpenAPI（`/cnnvdweb/2.0/openapiManger/*`）或走数据合作 |
 | NVD CPE 未并入 `affected` | 包级查询不含 CPE 产品命中 | 若课程要求，再设计 CPE→生态的映射，属接口变更 |
 | 只发 CVSS 4.0 的公告不计分 | 部分条目停在 `needs_review` | 需要 4.0 计算器或等来源补 3.x，属契约变更 |
 | 每次同步全量重建聚合 | 数据量大时变慢 | 改为增量聚合；现有规模（<2k 条）无感 |
-| 仓库没有 Issue | 协作记录缺失 | 按 TEAM_PLAN 补接口/模块 Issue，PR 关联 |
+| KEV/CNNVD 全目录条目进入导出 | 默认报告噪音大 | 按包导出，或按 BACKLOG D4 增加 `--only-packages` |
+
+已完成的基础设施（本轮补齐）：MIT `LICENSE`、`0.1.0` 版本号、console script、3.11/3.12 CI 矩阵、五个 GitHub Issue（#3–#7）、Release 报告样例、已注册并跑通的本机计划任务。
 
 ## 8. 接手第一天
 
