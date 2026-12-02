@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -80,6 +81,35 @@ def snapshot(source: Source, scope: SyncScope, records: dict[str, SourceRecord])
         "source": source, "scope_key": scope["scope_key"], "mode": "snapshot",
         "through": scope["until"], "records": [records[key] for key in sorted(records)],
     }
+
+
+def incremental(source: Source, scope: SyncScope, records: dict[str, SourceRecord]) -> SourceBatch:
+    return {
+        "source": source, "scope_key": scope["scope_key"], "mode": "incremental",
+        "through": scope["until"], "records": [records[key] for key in sorted(records)],
+    }
+
+
+def utc_text(value: Any) -> str:
+    """Normalize an upstream timestamp to the contract's UTC ``...Z`` form.
+
+    Feeds differ: NVD sends naive fractions (``2024-05-01T00:00:00.000``), KEV
+    sends plain dates (``2021-11-03``), CNNVD sends local-looking text with a
+    space separator.  The shared contract only accepts aware timestamps, so the
+    adapter normalizes here instead of rejecting the record.
+    """
+    text = required_text(value).strip()
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise ValueError(f"Invalid timestamp: {text}") from error
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+def optional_utc(value: Any) -> str | None:
+    return None if value is None or value == "" else utc_text(value)
 
 
 def add_record(source: Source, records: dict[str, SourceRecord], record: SourceRecord) -> None:
