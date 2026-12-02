@@ -144,26 +144,33 @@ class SyncTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_sync(self.repository, adapters=adapters(), sources=("nope",))
 
-    def test_explicit_cve_ids_bypass_collection(self):
+    def test_explicit_cve_ids_are_merged_with_discovered_ones(self):
         nvd = FakeAdapter("nvd")
+        osv = FakeAdapter("osv", records=[record("osv", "PYSEC-1", "CVE-2099-9001")])
         run_sync(
             self.repository,
-            adapters=adapters(nvd=nvd),
-            sources=("nvd",),
-            cve_ids=["cve-2099-9001"],
+            adapters=adapters(osv=osv, nvd=nvd),
+            packages=["demo-package"],
+            sources=("osv", "nvd"),
+            cve_ids=["cve-2099-9002"],
         )
-        self.assertEqual(nvd.scopes[0]["cve_ids"], ["CVE-2099-9001"])
+        self.assertEqual(nvd.scopes[0]["cve_ids"], ["CVE-2099-9001", "CVE-2099-9002"])
 
-    def test_collect_cves_deduplicates_and_limits(self):
+    def test_collect_cves_deduplicates_and_prefers_package_evidence(self):
         for source, seeded in (
             ("osv", [record("osv", "PYSEC-1", "CVE-2099-9001")]),
             ("ghsa", [record("ghsa", "GHSA-2222-3333-4444", "CVE-2099-9002")]),
+            ("cisa_kev", [record("cisa_kev", "CVE-2001-0001", None, affected=[])]),
         ):
             self.repository.apply_batch({
-                "source": source, "scope_key": "seed", "mode": "incremental",
+                "source": source, "scope_key": "seed", "mode": "incremental" if source != "cisa_kev" else "snapshot",
                 "through": "2099-01-01T00:00:00Z", "records": seeded,
             })
-        self.assertEqual(collect_cves(self.repository), ["CVE-2099-9001", "CVE-2099-9002"])
+        # KEV-only ids sort first alphabetically but must not eat the NVD budget.
+        self.assertEqual(
+            collect_cves(self.repository),
+            ["CVE-2099-9001", "CVE-2099-9002", "CVE-2001-0001"],
+        )
         self.assertEqual(collect_cves(self.repository, 1), ["CVE-2099-9001"])
 
 

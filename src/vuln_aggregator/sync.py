@@ -67,13 +67,19 @@ def cve_scope(cve_ids: Sequence[str], *, until: str) -> SyncScope:
 
 
 def collect_cves(repository: Repository, limit: int | None = None) -> list[str]:
-    """CVE ids already known to the aggregated store."""
-    found: set[str] = set()
+    """CVE ids already known to the aggregated store.
+
+    Package evidence comes first: after a KEV snapshot the store holds ~1.8k
+    KEV-only CVEs, and querying NVD alphabetically would spend the whole rate
+    budget on entries that no package scope asked for.
+    """
+    package_evidence: dict[str, bool] = {}
     for item in repository.query():
+        has_package = bool(item["affected"])
         for value in [item["canonical_id"], *item["aliases"]]:
             if CVE.fullmatch(value):
-                found.add(value)
-    ordered = sorted(found)
+                package_evidence[value] = package_evidence.get(value, False) or has_package
+    ordered = sorted(package_evidence, key=lambda cve: (not package_evidence[cve], cve))
     return ordered[:limit] if limit is not None else ordered
 
 
@@ -192,8 +198,11 @@ def run_sync(
                 continue
             scope = package_scope(ecosystem, wanted_packages, until=until)
         elif source in CVE_SOURCES:
-            wanted = [value for value in cve_ids if value.strip()]
-            wanted = wanted or collect_cves(repository, cve_limit)
+            explicit = [value.strip().upper() for value in cve_ids if value.strip()]
+            discovered = [
+                value for value in collect_cves(repository, cve_limit) if value not in explicit
+            ]
+            wanted = explicit + discovered
             if not wanted:
                 result.outcomes.append(Outcome(
                     source=source, status="skipped", note="no CVE id to look up"
