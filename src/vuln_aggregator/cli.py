@@ -199,7 +199,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="python -m vuln_aggregator",
         description="Aggregate OSV, GHSA, NVD, CISA KEV and CNNVD advisories.",
     )
-    parser.add_argument("--version", action="version", version="vuln-aggregator 0.1.0.dev0")
+    parser.add_argument("--version", action="version", version="vuln-aggregator 0.1.0")
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     demo = commands.add_parser("demo", help="run the offline fixture pipeline")

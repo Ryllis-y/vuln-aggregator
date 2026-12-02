@@ -27,6 +27,19 @@ PYTHONPATH=src python3 -m vuln_aggregator export --output report.json
 
 `sync` 逐来源输出 `ok / failed / unavailable / skipped`，退出码 `0` 全部成功、`1` 有来源失败或不可用、`2` 命令行参数错误。评分规则、Windows 定时任务与排障见 [运行手册](docs/RUNBOOK.md)。
 
+## 安装（可选）
+
+不安装也可以直接用 `PYTHONPATH=src` 运行。想让 `vuln-aggregator` 成为命令，装进本地环境即可：
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows；Linux/macOS 用 source .venv/bin/activate
+pip install -e .
+vuln-aggregator --version
+```
+
+`pyproject.toml` 只声明标准库依赖；首次安装时 pip 会从包源获取 `setuptools` 构建后端，之后运行不需要联网安装依赖。
+
 ## 小组入口
 
 - [API 契约](docs/API.md) 提供共享数据类型、目标接口和输出字段。
@@ -38,4 +51,8 @@ PYTHONPATH=src python3 -m vuln_aggregator export --output report.json
 - [待办清单](docs/BACKLOG.md) 按优先级列出尚未完成的工作与验收标准。
 - [三人分工与开源协作计划](docs/TEAM_PLAN.md) 说明责任、验收与两次交接。
 - [贡献指南](CONTRIBUTING.md) 列出各成员的第一个可交付任务。
+
+## 许可证
+
+[MIT](LICENSE)。测试样本为公开接口响应的裁剪结构，引用与再分发时请遵守各数据源条款，见 [数据来源与覆盖范围](docs/DATA_SOURCES.md)。
 - [数据来源说明](docs/DATA_SOURCES.md) 记录适配器的输入范围、上游文档和样本来源。
