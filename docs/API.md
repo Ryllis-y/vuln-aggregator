@@ -57,6 +57,8 @@
 
 `priority_score = 8 × CVSS 3.1 基准分 + 20 × KEV`。首版评分区间为 0 至 100，保留一位小数。KEV 为 `true` 时取 1，为 `false` 时取 0。有多条有效 CVSS 3.1 分数时，按 NVD、GHSA、OSV、CNNVD 选择来源，同一来源取较高分并记录向量。两项输入齐全时，`status` 为 `scored`。CVSS 3.1 或 KEV 缺失时，`priority_score` 为 `null`，`status` 为 `needs_review`。同分按 `canonical_id` 排序，待核验项排在有分项之后。
 
+没有任何 CVSS 3.1 证据时，退回到 CVSS 3.0：公式与来源优先级不变，报告中 `cvss_version` 记为 `3.0`。只有 3.1 与 3.0 都缺失时（例如只有 4.0、v2 或只有 CNNVD 的文本等级）才进入 `needs_review`。3.0 只是回退，3.1 存在时不会参与比较。
+
 例如 CVSS 3.1 基准分为 `7.6`，且 KEV 已收录，优先级为 `80.8`。JSON 报告记录采用的 CVSS 来源与 KEV 状态。
 
 ## CLI 与 JSON 报告

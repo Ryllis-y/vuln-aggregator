@@ -94,22 +94,30 @@ def _number(entry: dict[str, Any]) -> float | None:
 
 
 def score(vuln: Vulnerability) -> PriorityScore:
-    """Rank one aggregated vulnerability; ``None`` means "needs review"."""
-    candidates = []
-    for entry in vuln["cvss"]:
-        if entry["version"] != "3.1" or entry["source"] not in SOURCE_ORDER:
-            continue
-        base = _number(entry)
-        if base is None:
-            continue
-        candidates.append((
-            SOURCE_ORDER[entry["source"]],
-            -base,
-            entry["vector"] or "",
-            entry["source_id"],
-            entry,
-        ))
-    selected = min(candidates, key=lambda candidate: candidate[:4])[-1] if candidates else None
+    """Rank one aggregated vulnerability; ``None`` means "needs review".
+
+    CVSS 3.1 wins whenever any 3.1 evidence exists.  3.0 is only used as a
+    fallback, and versions are never mixed or converted.
+    """
+    selected = None
+    for version in ("3.1", "3.0"):
+        candidates = []
+        for entry in vuln["cvss"]:
+            if entry["version"] != version or entry["source"] not in SOURCE_ORDER:
+                continue
+            base = _number(entry)
+            if base is None:
+                continue
+            candidates.append((
+                SOURCE_ORDER[entry["source"]],
+                -base,
+                entry["vector"] or "",
+                entry["source_id"],
+                entry,
+            ))
+        if candidates:
+            selected = min(candidates, key=lambda candidate: candidate[:4])[-1]
+            break
     base = _number(selected) if selected else None
     kev = vuln["kev"]
     total = round(8 * base + 20 * int(kev), 1) if base is not None and kev is not None else None

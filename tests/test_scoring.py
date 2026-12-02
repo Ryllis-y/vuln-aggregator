@@ -73,9 +73,21 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(result["cvss_score"], 9.8)
         self.assertEqual(result["priority_score"], 78.4)
 
-    def test_only_cvss_31_participates(self):
-        result = score(vuln([metric(version="3.0", value=9.8)]))
-        self.assertEqual(result["status"], "needs_review")
+    def test_cvss_30_is_only_a_fallback(self):
+        result = score(vuln([metric(
+            version="3.0", value=9.8, vector="CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        )]))
+        self.assertEqual(result["status"], "scored")
+        self.assertEqual(result["cvss_version"], "3.0")
+        self.assertEqual(result["priority_score"], 78.4)
+
+    def test_cvss_31_wins_over_a_higher_30_score(self):
+        result = score(vuln([
+            metric(version="3.0", value=9.8, vector="CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"),
+            metric(version="3.1", value=5.0, vector="CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:N"),
+        ]))
+        self.assertEqual(result["cvss_version"], "3.1")
+        self.assertEqual(result["cvss_score"], 5.0)
 
     def test_kev_unknown_sources_are_ignored(self):
         # CISA KEV never contributes a CVSS row; a row without a known source
