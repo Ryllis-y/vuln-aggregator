@@ -52,6 +52,7 @@ python -m vuln_aggregator export --output report.json
 - 来源只给向量时（OSV 的 `CVSS_V3` 只有 vector），C 用 CVSS 3.x 公式算出基准分；来源给了数字则以数字为准。
 - 多条有效 3.1 证据时按 NVD、GHSA、OSV、CNNVD 选来源，同来源取较高分，并记录所用向量。
 - 缺少 CVSS 3.1 分数或 KEV 状态未知时 `priority_score` 为 `null`、`status` 为 `needs_review`，排序时排在已评分项之后。**不会用 CVSS v4/v2 或猜测值补分。**
+- 契约只把 CVSS 3.1 视为有效分数。GitHub 已开始给部分公告发 CVSS 4.0，NVD 也有只给 3.0 的历史记录；这些证据会保留在报告里但不参与计分，条目保持 `needs_review`。要把 3.0 作为缺 3.1 时的回退，需要走接口 Issue 由 B 更新契约和样本，C 不单方面改语义。
 - 报告排序：已评分在前（分数降序），同分按 `canonical_id`；未评分项在后。
 
 ## 定时同步（Windows）
@@ -97,5 +98,5 @@ Unregister-ScheduledTask -TaskName VulnAggregatorDailySync -Confirm:$false
 
 - NVD 只按 CVE 查询，需要先由其他来源产出 CVE；`--nvd-limit` 控制单次查询条数（默认 25）。
 - CNNVD 匿名只开放“最新 20 条 + 按编号详情”，无法枚举；它贡献 CVE 映射与补丁链接，不贡献 CVSS。
-- OSV 中只带 CVSS v4 向量的公告无法按 3.1 计分，保持 `needs_review`。
+- 只带 CVSS 3.0 或 4.0 分数的公告无法按 3.1 计分，保持 `needs_review`（见上节）。
 - 每次成功导入都会重建聚合结果，适合课程规模的样本；更大规模需要增量聚合。

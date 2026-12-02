@@ -122,14 +122,13 @@ class SyncResult:
         }
 
 
-def _apply(repository: Repository, adapter: SourceAdapter, scope: SyncScope) -> Outcome:
-    source = getattr(adapter, "source", "unknown")
+def _apply(repository: Repository, source: str, adapter: SourceAdapter, scope: SyncScope) -> Outcome:
     try:
         batch = adapter.fetch(scope)
         summary = repository.apply_batch(batch)
     except SourceFetchError as error:
         return Outcome(
-            source=error.source,
+            source=source,
             status="failed",
             error={"kind": error.kind, "retryable": error.retryable, "message": error.message},
         )
@@ -203,6 +202,6 @@ def run_sync(
         else:
             scope = catalog_scope(source, until=until)
 
-        result.outcomes.append(_apply(repository, adapter, scope))
+        result.outcomes.append(_apply(repository, source, adapter, scope))
 
     return result
