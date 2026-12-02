@@ -108,12 +108,13 @@ class SyncResult:
         return counts
 
     def exit_code(self) -> int:
-        """0 nothing broken, 1 partial failure, 2 nothing succeeded."""
+        """0 everything ran, 1 any source failed or is unavailable.
+
+        The CLI contract reserves 2 for argument errors, so a total failure is
+        still a runtime failure (1) and not a usage error.
+        """
         counts = self.counts
-        broken = counts["failed"] + counts["unavailable"]
-        if broken == 0:
-            return 0
-        return 1 if counts["ok"] else 2
+        return 0 if counts["failed"] + counts["unavailable"] == 0 else 1
 
     def as_dict(self) -> dict[str, object]:
         return {

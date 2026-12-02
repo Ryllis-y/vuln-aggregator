@@ -25,11 +25,12 @@ PYTHONPATH=src python3 -m vuln_aggregator query --ecosystem PyPI --package reque
 PYTHONPATH=src python3 -m vuln_aggregator export --output report.json
 ```
 
-`sync` 逐来源输出 `ok / failed / unavailable / skipped`，退出码 `0` 全部成功、`1` 部分失败、`2` 全部失败或参数错误。评分规则、Windows 定时任务与排障见 [运行手册](docs/RUNBOOK.md)。
+`sync` 逐来源输出 `ok / failed / unavailable / skipped`，退出码 `0` 全部成功、`1` 有来源失败或不可用、`2` 命令行参数错误。评分规则、Windows 定时任务与排障见 [运行手册](docs/RUNBOOK.md)。
 
 ## 小组入口
 
 - [API 契约](docs/API.md) 提供共享数据类型、目标接口和输出字段。
 - [运行手册](docs/RUNBOOK.md) 说明评分规则、CLI、定时同步与排障。
+- [设计决策](docs/DECISIONS.md) 记录去重口径与缺失评分的处理方式。
 - [三人分工与开源协作计划](docs/TEAM_PLAN.md) 说明责任、验收与两次交接。
 - [贡献指南](CONTRIBUTING.md) 列出各成员的第一个可交付任务。

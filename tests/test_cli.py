@@ -1,4 +1,4 @@
-"""CLI tests (member C): demo, query, export and sync wiring, offline only."""
+﻿"""CLI tests (member C): demo, query, export and sync wiring, offline only."""
 
 import io
 import json
@@ -144,7 +144,7 @@ class CliTest(unittest.TestCase):
                 "sync", "--db", str(self.database), "--package", "demo-package", "--source", "osv",
             ])
 
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 1)
         self.assertIn("unavailable", text)
         self.assertIn("adapter module not available", text)
 

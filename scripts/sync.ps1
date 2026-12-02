@@ -5,8 +5,8 @@
 
 .DESCRIPTION
     Sets PYTHONPATH for the src layout, runs the CLI sync against the five
-    sources, then exports report.json.  Exit code follows the sync result:
-    0 all good, 1 partial failure, 2 nothing succeeded or arguments are wrong.
+    sources, then exports report.json.  Exit code follows the CLI contract:
+    0 all good, 1 a source failed or is unavailable, 2 bad CLI arguments.
 
 .PARAMETER Python
     Interpreter to use.  Defaults to $env:VULN_AGG_PYTHON, then python on

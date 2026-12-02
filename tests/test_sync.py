@@ -124,7 +124,21 @@ class SyncTest(unittest.TestCase):
         [outcome] = result.outcomes
         self.assertEqual(outcome.status, "unavailable")
         self.assertEqual(outcome.error["kind"], "unavailable")
-        self.assertEqual(result.exit_code(), 2)
+        self.assertEqual(result.exit_code(), 1)
+
+    def test_total_failure_still_returns_one(self):
+        failure = SourceFetchError("osv", "auth", False, "denied")
+        result = run_sync(
+            self.repository,
+            adapters=adapters(
+                osv=FakeAdapter("osv", error=failure),
+                ghsa=FakeAdapter("ghsa", error=failure),
+            ),
+            packages=["demo-package"],
+            sources=("osv", "ghsa"),
+        )
+        self.assertEqual(result.counts["ok"], 0)
+        self.assertEqual(result.exit_code(), 1)
 
     def test_unknown_source_is_rejected(self):
         with self.assertRaises(ValueError):
