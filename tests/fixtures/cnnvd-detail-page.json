@@ -1,0 +1,31 @@
+{
+  "code": 200,
+  "success": true,
+  "message": "操作成功",
+  "data": {
+    "productId": "147920",
+    "vulName": "F5 NGINX Plus 数字错误漏洞",
+    "vulDesc": "F5 NGINX Plus 37.1.0至37.3.0.1之前版本、37.0.0至37.0.8.1之前版本和R33版本及之后版本，以及NGINX Open Source 1.31.0至1.31.9之前版本、1.30.0至1.30.7之前版本和1.9.5版本及之后版本存在安全漏洞，该漏洞源于处理HTTP/2未公开流量时流控窗口超过允许阈值，导致堆缓冲区溢出，可能造成NGINX worker进程崩溃、内存损坏或远程代码执行。",
+    "cveId": "CVE-2026-123007",
+    "vulType": "CWE-191,CWE-787",
+    "mappedVulType": "数字错误、缓冲区错误",
+    "publishDate": "2026-11-18",
+    "vendorId": "VEN_547CD2BA3A17B48365",
+    "updateTime": "2026-11-19 16:42:00",
+    "vendorName": "F5",
+    "productName": "NGINX Plus",
+    "cnnvdId": "CNNVD-2026-37423931",
+    "insertTime": "2026-11-19 04:25:26",
+    "vulAlias": "F5 NGINX Plus 缓冲区错误漏洞,F5 NGINX Open Source 数字错误漏洞,F5 NGINX Open Source 缓冲区错误漏洞",
+    "vulStatus": "已发布",
+    "fixStatus": "已修复",
+    "vulLevel": "超危",
+    "vulDetail": "NGINX Plus 37.1.0至37.3.0.1之前版本、37.0.0至37.0.8.1之前版本和R33版本及之后版本，以及NGINX Open Source 1.31.0至1.31.9之前版本、1.30.0至1.30.7之前版本和1.9.5版本及之后版本存在安全漏洞，该漏洞源于处理HTTP/2未公开流量时流控窗口超过允许阈值，导致堆缓冲区溢出，可能造成NGINX worker进程崩溃、内存损坏或远程代码执行。",
+    "id": "800222584",
+    "sourceTag": "NVD",
+    "officialPatchLink": "https://my.f5.com/manage/s/article/K000163926",
+    "productSummary": "F5 NGINX Plus是美国F5公司的一款企业级应用交付平台。",
+    "hasAi": 0
+  },
+  "time": "2026-12-02 17:34:24"
+}

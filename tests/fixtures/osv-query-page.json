@@ -1,0 +1,17 @@
+{
+  "vulns": [
+    {
+      "id": "PYSEC-2099-1",
+      "modified": "2099-01-01T00:00:00Z",
+      "aliases": ["CVE-2099-9001"],
+      "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}],
+      "affected": [{
+        "package": {"ecosystem": "PyPI", "name": "Demo_Package"},
+        "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "1.2.0"}]}],
+        "versions": ["1.0.0"]
+      }],
+      "references": [{"type": "ADVISORY", "url": "https://example.com/osv/demo-1"}]
+    }
+  ],
+  "next_page_token": "mock-page-2"
+}

@@ -1,0 +1,30 @@
+{
+  "code": 200,
+  "success": true,
+  "data": [
+    {
+      "vulId": "800222584",
+      "vulName": "F5 NGINX Plus 数字错误漏洞",
+      "cnnvdCode": "CNNVD-2026-37423931",
+      "hazardLevel": "超危",
+      "publishTime": "2026-11-18",
+      "hasAi": 0
+    },
+    {
+      "vulId": "800218562",
+      "vulName": "Apache HTTP Server 竞争条件问题漏洞",
+      "cnnvdCode": "CNNVD-2026-55693091",
+      "hazardLevel": "超危",
+      "publishTime": "2026-11-11",
+      "hasAi": 0
+    },
+    {
+      "vulId": "800211919",
+      "vulName": "OpenSSH 异常处理不当漏洞",
+      "cnnvdCode": "CNNVD-2026-29362983",
+      "hazardLevel": "高危",
+      "publishTime": "2026-11-05",
+      "hasAi": 0
+    }
+  ]
+}
