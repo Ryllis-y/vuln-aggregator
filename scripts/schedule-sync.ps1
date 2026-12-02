@@ -41,6 +41,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# powershell -File passes "a,b" as one string; split it and hand sync.ps1 a
+# single comma-joined value, because -File cannot bind a parameter twice.
+$Package = @($Package | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $root = Split-Path -Parent $PSScriptRoot
 $sync = Join-Path $root 'scripts\sync.ps1'
 if (-not (Test-Path $sync)) { throw "Missing $sync" }
@@ -59,7 +62,7 @@ $arguments = @(
     '-Python', "`"$interpreter`""
     '-Database', "`"$Database`""
 )
-foreach ($name in $Package) { $arguments += @('-Package', "`"$name`"") }
+if ($Package.Count -gt 0) { $arguments += @('-Package', "`"$($Package -join ',')`"") }
 
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ($arguments -join ' ') -WorkingDirectory $root
 $trigger = New-ScheduledTaskTrigger -Daily -At $At

@@ -63,7 +63,7 @@ NVD 阶段默认先用库里**有包证据**的 CVE（按 `--nvd-limit` 截断�
 
 ```powershell
 # 手动跑一次，确认路径和解释器
-powershell -ExecutionPolicy Bypass -File scripts/sync.ps1 -Package requests -Package urllib3
+powershell -ExecutionPolicy Bypass -File scripts/sync.ps1 -Package requests,urllib3
 
 # 注册每日 03:30 的计划任务（当前用户，登录时运行）
 powershell -ExecutionPolicy Bypass -File scripts/schedule-sync.ps1

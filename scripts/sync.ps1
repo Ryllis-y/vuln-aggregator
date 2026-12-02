@@ -36,6 +36,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# powershell -File passes "a,b" as one string, while direct calls pass an
+# array; normalize both so repeated packages keep working.
+$Package = @($Package | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$Source = @($Source | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $root = Split-Path -Parent $PSScriptRoot
 $interpreter = $Python
 if (-not $interpreter) {
