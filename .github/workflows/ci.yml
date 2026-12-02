@@ -8,11 +8,15 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
       - name: Unit tests (offline, no network)
         env:
           PYTHONPATH: src
@@ -22,6 +26,7 @@ jobs:
           PYTHONPATH: src
         run: python -m vuln_aggregator demo --output demo-report.json
       - name: Upload demo report
+        if: matrix.python-version == '3.12'
         uses: actions/upload-artifact@v4
         with:
           name: demo-report
