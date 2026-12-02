@@ -30,8 +30,10 @@ PYTHONPATH=src python3 -m vuln_aggregator export --output report.json
 ## 小组入口
 
 - [API 契约](docs/API.md) 提供共享数据类型、目标接口和输出字段。
+- [数据来源与覆盖范围](docs/DATA_SOURCES.md)：五个来源的实际接口、字段映射与限制。
 - [运行手册](docs/RUNBOOK.md) 说明评分规则、CLI、定时同步与排障。
 - [设计决策](docs/DECISIONS.md) 记录去重口径与缺失评分的处理方式。
+- [v0.1.0 发布说明](docs/RELEASE.md) 含验收实测数据与已知限制。
 - [三人分工与开源协作计划](docs/TEAM_PLAN.md) 说明责任、验收与两次交接。
 - [贡献指南](CONTRIBUTING.md) 列出各成员的第一个可交付任务。
 - [数据来源说明](docs/DATA_SOURCES.md) 记录适配器的输入范围、上游文档和样本来源。
