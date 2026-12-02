@@ -4,7 +4,7 @@
 
 ## 当前进展
 
-聚合、SQLite 存储、优先级评分、CLI 与同步编排已实现：两条带相同 CVE 别名的合成公告合并为一条，输出保留两个来源及各自的版本范围。五个真实来源的适配器在 `feat/a-source-adapters` 分支，合并后 `sync` 即可采集真实数据；缺少完整 KEV 快照时报告仍会把评分标为待核验。
+五个来源的适配器、SQLite 存储、别名合并、优先级评分、CLI 与同步编排均已实现：同一 CVE 在两个来源中的不同编号会合并成一条，并保留各自的版本范围、CVSS 与参考链接；缺少完整 KEV 快照或 CVSS 3.x 分数时报告会把评分标为待核验。
 
 ## 运行和验证
 
@@ -34,3 +34,4 @@ PYTHONPATH=src python3 -m vuln_aggregator export --output report.json
 - [设计决策](docs/DECISIONS.md) 记录去重口径与缺失评分的处理方式。
 - [三人分工与开源协作计划](docs/TEAM_PLAN.md) 说明责任、验收与两次交接。
 - [贡献指南](CONTRIBUTING.md) 列出各成员的第一个可交付任务。
+- [数据来源说明](docs/DATA_SOURCES.md) 记录适配器的输入范围、上游文档和样本来源。
