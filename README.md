@@ -35,6 +35,7 @@ PYTHONPATH=src python3 -m vuln_aggregator export --output report.json
 - [设计决策](docs/DECISIONS.md) 记录去重口径与缺失评分的处理方式。
 - [v0.1.0 发布说明](docs/RELEASE.md) 含验收实测数据与已知限制。
 - [交接文档](docs/HANDOVER.md) 汇总代码地图、验证入口与未完成事项。
+- [待办清单](docs/BACKLOG.md) 按优先级列出尚未完成的工作与验收标准。
 - [三人分工与开源协作计划](docs/TEAM_PLAN.md) 说明责任、验收与两次交接。
 - [贡献指南](CONTRIBUTING.md) 列出各成员的第一个可交付任务。
 - [数据来源说明](docs/DATA_SOURCES.md) 记录适配器的输入范围、上游文档和样本来源。

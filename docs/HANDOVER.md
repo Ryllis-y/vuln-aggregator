@@ -100,6 +100,8 @@ powershell -ExecutionPolicy Bypass -File scripts\sync.ps1 -Package requests -Pac
 
 ## 7. 未完成事项
 
+完整清单（含验收标准、建议负责人、依赖关系）见 [`BACKLOG.md`](BACKLOG.md)；下面只列最关键的几项。
+
 | 事项 | 影响 | 建议 |
 | --- | --- | --- |
 | PR #2 尚未合并 | `main` 上还没有五源与 CLI | 请一位队友审查后合并，再删临时分支 |
