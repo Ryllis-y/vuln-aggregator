@@ -42,6 +42,35 @@ class TestGhsaAdapter(unittest.TestCase):
         self.assertEqual(raised.exception.kind, "invalid_response")
         fetch.assert_called_once()
 
+    def test_npm_query_uses_scoped_name_and_keeps_fix_evidence(self):
+        package = "@demo/core.utils"
+        self.page[0]["vulnerabilities"] = [{
+            "package": {"ecosystem": "npm", "name": package},
+            "vulnerable_version_range": "< 1.2.0",
+            "first_patched_version": "1.2.0",
+        }]
+        fake = Mock(return_value=(self.page, {}))
+
+        batch = GhsaAdapter(fake).fetch({**SCOPE, "ecosystem": "npm", "packages": [package]})
+
+        query = parse_qs(urlsplit(fake.call_args.args[0]).query)
+        self.assertEqual(query["ecosystem"], ["npm"])
+        self.assertEqual(query["affects"], [package])
+        [record] = batch["records"]
+        [affected] = record["affected"]
+        self.assertEqual(affected, {
+            "ecosystem": "npm", "package": package,
+            "ranges": [{"kind": "expression", "expression": "< 1.2.0"}],
+            "fixed_versions": ["1.2.0"],
+        })
+
+    def test_npm_scope_drops_a_same_named_pypi_only_advisory(self):
+        fake = Mock(return_value=(self.page, {}))
+
+        batch = GhsaAdapter(fake).fetch({**SCOPE, "ecosystem": "npm", "packages": ["demo-package"]})
+
+        self.assertEqual(batch["records"], [])
+
     def test_ghsa_and_osv_output_can_merge_without_adapting_the_schema(self):
         osv_page = json.loads((FIXTURES / "osv-query-page.json").read_text(encoding="utf-8"))
         osv = OsvAdapter(Mock(side_effect=[(osv_page, {}), ({}, {})])).fetch(SCOPE)
