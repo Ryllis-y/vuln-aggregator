@@ -4,11 +4,36 @@
 
 | 来源 | 接口 | 认证 | 范围含义 | 模式 |
 | --- | --- | --- | --- | --- |
-| OSV | `POST https://api.osv.dev/v1/query` | 无 | 一个 PyPI 包的全部公告 | 快照 |
-| GitHub Advisory | `GET https://api.github.com/advisories` | 可选 `GITHUB_TOKEN` | 一个包的全部公告 | 快照 |
+| OSV | `POST https://api.osv.dev/v1/query` | 无 | 指定的 PyPI 或 npm 包的公告 | 快照 |
+| GitHub Advisory | `GET https://api.github.com/advisories` | 可选 `GITHUB_TOKEN` | 指定的 PyPI 或 npm 包的 GitHub 审阅公告 | 快照 |
 | NVD | `GET https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=` | 可选 `NVD_API_KEY` | 一个 CVE | 增量 |
 | CISA KEV | `GET https://www.cisa.gov/.../known_exploited_vulnerabilities.json` | 无 | 完整目录 | 快照 |
 | CNNVD | `POST https://www.cnnvd.org.cn/cnnvdweb/**` | 站点前端游客签名 | 最新 20 条公告 | 增量 |
+
+## 五源验收记录
+
+2026-12-21 19:55（UTC+8）从空库复核。OSV 和 GitHub Advisory 使用 PyPI 的 `requests`、`urllib3` 和 npm 的 `lodash`。NVD 按 CVE 补查两条，CISA KEV 验证完整目录，CNNVD 单独核验一条官网访客公告及详情。以下数量是当天快照。
+
+| 来源 | 实测取得 | 字段与覆盖范围 |
+| --- | --- | --- |
+| OSV | PyPI 60 条，npm 10 条 | 包、受影响版本事件、修复版本、别名和引用。按包查询。 |
+| GitHub Advisory | PyPI 30 条，npm 10 条 | 包、受影响版本表达式、首个修复版本和引用。按包查询审阅公告。 |
+| NVD | 2 条 | 按 CVE 补充 CVSS 和引用。本次以 `--nvd-limit 2` 限定样本。 |
+| CISA KEV | 完整目录 1,861 条 | CVE 编号、加入日期和 KEV 状态证据。 |
+| CNNVD | 1 条，含 CVE 别名和补丁链接 | 仅复核访客可见范围的单条样本。站点提供 [漏洞 XML 信息获取接口说明](https://www.cnnvd.org.cn/)，完整历史覆盖需通过官方权限渠道。 |
+
+导出的聚合结果为 `requests` 8 条、`urllib3` 22 条、`lodash` 10 条。`lodash` 报告包含 OSV 和 GitHub Advisory 两方证据，10 条都有来源明确给出的修复版本。
+
+使用现有 CLI 复核 npm：
+
+```bash
+export PYTHONPATH=src
+python3 -m vuln_aggregator sync --db npm-demo.sqlite3 --ecosystem npm --package lodash --source osv --source ghsa
+python3 -m vuln_aggregator query --db npm-demo.sqlite3 --ecosystem npm --package lodash
+python3 -m vuln_aggregator export --db npm-demo.sqlite3 --ecosystem npm --package lodash --output lodash-report.json
+```
+
+OSV 和 GitHub Advisory 对 npm 都使用 `npm` 生态标记。GitHub Advisory 对 PyPI 使用 `pip`，入库时统一为 `PyPI`。npm 的作用域、斜杠和包名中的符号按原样保留。[OSV 查询接口](https://google.github.io/osv.dev/post-v1-query/) · [GitHub 全局安全公告接口](https://docs.github.com/en/rest/security-advisories/global-advisories)
 
 ## 字段映射
 
@@ -35,7 +60,7 @@
 ### GitHub Advisory
 
 - 使用公开 REST 全局公告接口，匿名每小时 60 次；配置 `GITHUB_TOKEN` 后提升到每小时 5000 次。只传公开公告查询所需的只读凭据。
-- 生态短名（`pip`、`npm` 等）会转成 OSV 生态名（`PyPI`、`npm`），同一包才能跨来源合并。
+- 采集支持 `PyPI` 和 `npm`。在返回的公告中同时匹配生态和包名，避免两个生态中的同名包误入查询范围。
 - `vulnerable_version_range` 原样保留为 `kind: expression`，不与 OSV 的事件序列互相换算。
 - 部分公告已改发 CVSS 4.0，这类记录在评分中保持 `needs_review`，除非另有 3.1/3.0 证据。
 
@@ -118,4 +143,4 @@
 | `cnnvd-hot-page.json` | `POST /cnnvdweb/homePage/hotVulNewList`，前 3 条 |
 | `cnnvd-detail-page.json` | `POST /cnnvdweb/homePage/searchVulByCnnvdCode` |
 
-适配器测试注入假的请求函数，只读取这些文件，因此离线可跑、不会访问真实接口。
+适配器测试注入假的请求函数。新增的 npm 用例使用合成公告，覆盖带作用域的包名、修复版本和跨生态同名过滤。全部测试均可离线运行。
