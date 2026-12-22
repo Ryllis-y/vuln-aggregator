@@ -43,7 +43,8 @@
 ### 聚合结果 Vulnerability
 
 - `canonical_id` 采用明确关联的 CVE。没有 CVE 时，使用稳定的 `来源:原始编号` 作内部 ID。`aliases` 保留其他确认等价的编号。
-- `sources` 列出来源及原始编号。`affected` 保留各来源和各包的版本证据，每项增加 `source` 和 `source_id`，便于看见冲突。
+- `sources` 按规范化后的 `(source, source_id)` 列出公告证据，不按来源名称单独去重。同一 CVE 可以同时包含 OSV 中的 GHSA 编号、PYSEC 编号及 GitHub Advisory 中的 GHSA 编号；这表示三份公告证据，不是三条漏洞。重复导入相同公告只保留最新有效记录。展示时使用 `source:source_id` 区分证据；按来源统计时可另行统计不同的 `source` 值。
+- `affected` 保留各公告和各包的版本证据，每项增加 `source` 和 `source_id`，便于看见冲突。即使修复版本相同也不得丢失证据归属。
 - `cvss` 保留所有可用的版本、分数和向量，每项同样带来源。`references` 为去重后的引用列表。`warnings` 记录字段冲突或别名归属不明确的问题。
 - `kev` 为 `true`、`false` 或 `null`。有 CVE 命中最新成功的完整 KEV 快照时为 `true`，确认完整快照且所有匹配 CVE 均未收录时为 `false`。缺少可匹配的 CVE 或完整快照时为 `null`。`kev_as_of` 记录采用的快照时间。
 
@@ -151,7 +152,8 @@ with Repository("vulnerabilities.sqlite3") as repository:
 - 时间接受带时区的 ISO 8601 字符串，统一输出 UTC 的 `Z` 形式；无时区时间拒绝写入。同一来源记录的较旧 `updated_at` 不覆盖较新版本，已有更新时间时也不被未知时间覆盖。重复记录按规范化后的 `(source, source_id)` 计数。
 - `inserted`、`updated`、`unchanged` 统计本批去重后的来源记录。快照取消一个范围的引用、但记录仍属于其他范围时，`removed` 为 0；最后一个范围移除、实际删除来源记录时才计为 1。增量空批保留旧记录，快照空批清空本范围。
 - 混合来源的批次、非法模式、重复编号且内容互相矛盾的批次，以及会使本来源/范围检查点回退的批次均抛出 `ValueError`。其他无效结构也可能抛出 `KeyError` 或 `TypeError`。数据库错误原样抛出供同步编排记录。失败不会推进任何成功检查点。
-- SQLite 保存来源记录、范围引用、聚合结果、检查点和最新完整 KEV 快照。`BEGIN IMMEDIATE` 串行化写入；来源增删改、聚合重建、KEV 快照及成功检查点在一个事务内提交或全部回滚。
+- SQLite 保存来源记录、范围引用、聚合结果、检查点和最新完整 KEV 快照。`BEGIN IMMEDIATE` 串行化写入；来源增删改、派生索引及聚合结果更新、KEV 快照及成功检查点在一个事务内提交或全部回滚。写入异常解除后可以用同一批数据重试，检查点从上一次成功值继续。
+- 普通批次按变更记录在更新前、更新后所涉及的显式别名连通分量增量重算，包含别名连接、分裂、撤回与删除；不改变未受影响的条目。重复输入不重算。首次导入、旧库迁移或有效 KEV 目录变化时全量重建，因为完整目录的时间及否定证据可能影响全部条目。
 - 撤回记录仍保存于来源表及其范围引用中，但不用于有效聚合、别名连通或评分证据。后续更高版本可恢复有效状态。快照删除时按范围生命周期清理记录。
 - `query()` 返回按 `canonical_id` 排序的独立 JSON 对象；两个筛选条件必须命中同一个受影响包。它不执行优先级评分，C 可对结果调用 `score` 后排序。只含 KEV 证据、没有包信息的条目不会命中包筛选。
 
@@ -177,4 +179,13 @@ CISA KEV 批次必须声明 `snapshot`，由适配器保证它是完整目录。
 
 [来源批次](../tests/fixtures/source-batches.json) 包含原有 OSV、GHSA 两条输入及空的完整 KEV 目录；[聚合结果](../tests/fixtures/expected-vulnerabilities.json) 不含 C 的 `priority`，可直接用于评分与查询联调。两条输入合并为一个 CVE，保留两个来源及两份版本证据，KEV 为 `false`。这些编号、包、链接和时间均为合成数据。
 
-在仓库根目录执行原 README 测试命令，`tests/test_merge.py`、`tests/test_storage.py` 覆盖 B 的验收项，包括通过 SQLite 触发器制造真实写入异常并验证回滚。首版对限定样本在每批成功导入时重建聚合、查询时按包过滤；大规模目录的索引和增量聚合可后续优化。CLI、评分与同步编排由 C 接入。
+在仓库根目录执行原 README 测试命令，`tests/test_merge.py`、`tests/test_storage.py` 与 `tests/test_b_acceptance.py` 覆盖 B 的验收项，包括 SQLite 写入异常、原检查点不变、重新打开旧库和同批重试成功，以及增量结果与全量聚合一致。CLI、评分与同步编排由 C 接入；本轮不改变共享 JSON 字段及报告版本 `1.0`。
+
+### SQLite 版本与备份
+
+- `PRAGMA user_version = 0` 为旧版库。打开时在一个事务中建立并回填派生别名索引及成员索引，保留所有来源记录、范围引用和成功检查点，完成后设为 `1`。
+- `user_version = 1` 为当前库。未知的未来版本直接拒绝打开，不进行降级或自动覆盖。数据库版本与报告的 JSON `schema_version` 独立演进。
+- 升级前使用 SQLite 在线备份工具保存原库：`python -m vuln_aggregator.backup_db vulnerabilities.sqlite3 backup.sqlite3`（按 README 设置 `PYTHONPATH`）。目标必须是不存在的文件，备份完成后执行完整性检查。
+- 恢复时先停止同步及计划任务并保留当前数据库，使用备份工具把原始备份复制到不存在的恢复路径，再运行 `query --db restored.sqlite3`；确认数据和检查点后再切换配置。旧版本程序不得写入已迁移的库；需要回退时使用迁移前备份。
+
+完整验收步骤、真实公告裁剪样本和性能记录见 [B 模块验收](B_ACCEPTANCE.md)。
