@@ -1,0 +1,44 @@
+[
+  {
+    "source": "osv",
+    "source_id": "GHSA-9wx4-h78v-vm56",
+    "aliases": ["CVE-2024-35195", "PYSEC-2026-1873"],
+    "affected": [{
+      "ecosystem": "PyPI", "package": "requests",
+      "ranges": [{"kind": "events", "events": [{"introduced": "0"}, {"fixed": "2.32.0"}]}],
+      "fixed_versions": ["2.32.0"]
+    }],
+    "cvss": [],
+    "references": ["https://osv.dev/vulnerability/GHSA-9wx4-h78v-vm56"],
+    "updated_at": "2026-09-10T03:50:13Z",
+    "withdrawn_at": null
+  },
+  {
+    "source": "osv",
+    "source_id": "PYSEC-2026-1873",
+    "aliases": ["CVE-2024-35195", "GHSA-9wx4-h78v-vm56"],
+    "affected": [{
+      "ecosystem": "PyPI", "package": "requests",
+      "ranges": [{"kind": "events", "events": [{"introduced": "0"}, {"fixed": "2.32.0"}]}],
+      "fixed_versions": ["2.32.0"]
+    }],
+    "cvss": [],
+    "references": ["https://osv.dev/vulnerability/PYSEC-2026-1873"],
+    "updated_at": "2026-07-07T17:46:36Z",
+    "withdrawn_at": null
+  },
+  {
+    "source": "ghsa",
+    "source_id": "GHSA-9wx4-h78v-vm56",
+    "aliases": ["CVE-2024-35195"],
+    "affected": [{
+      "ecosystem": "PyPI", "package": "requests",
+      "ranges": [{"kind": "expression", "expression": "< 2.32.0"}],
+      "fixed_versions": ["2.32.0"]
+    }],
+    "cvss": [],
+    "references": ["https://github.com/advisories/GHSA-9wx4-h78v-vm56"],
+    "updated_at": null,
+    "withdrawn_at": null
+  }
+]
