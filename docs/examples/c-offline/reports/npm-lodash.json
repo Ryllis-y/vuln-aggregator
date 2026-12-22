@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-22T03:30:39Z",
+  "items": [
+    {
+      "affected": [
+        {
+          "ecosystem": "npm",
+          "fixed_versions": [
+            "4.17.21"
+          ],
+          "package": "lodash",
+          "ranges": [
+            {
+              "expression": "<4.17.21",
+              "kind": "expression"
+            }
+          ],
+          "source": "ghsa",
+          "source_id": "GHSA-2222-3333-4444"
+        },
+        {
+          "ecosystem": "npm",
+          "fixed_versions": [
+            "4.17.21"
+          ],
+          "package": "lodash",
+          "ranges": [
+            {
+              "expression": "<4.17.21",
+              "kind": "expression"
+            }
+          ],
+          "source": "osv",
+          "source_id": "OSV-2099-9200"
+        }
+      ],
+      "aliases": [
+        "GHSA-2222-3333-4444",
+        "OSV-2099-9200"
+      ],
+      "canonical_id": "CVE-2099-9200",
+      "cvss": [
+        {
+          "score": 8.0,
+          "source": "ghsa",
+          "source_id": "GHSA-2222-3333-4444",
+          "vector": null,
+          "version": "4.0"
+        }
+      ],
+      "kev": false,
+      "kev_as_of": "2099-01-02T00:00:00Z",
+      "references": [
+        "https://example.com/synthetic-advisory"
+      ],
+      "sources": [
+        {
+          "source": "ghsa",
+          "source_id": "GHSA-2222-3333-4444"
+        },
+        {
+          "source": "osv",
+          "source_id": "OSV-2099-9200"
+        }
+      ],
+      "warnings": [],
+      "priority": {
+        "priority_score": 64.0,
+        "status": "scored",
+        "cvss_version": "4.0",
+        "cvss_score": 8.0,
+        "cvss_source": "ghsa",
+        "cvss_vector": null,
+        "kev": false
+      }
+    }
+  ]
+}

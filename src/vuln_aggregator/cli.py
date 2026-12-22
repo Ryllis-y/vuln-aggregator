@@ -14,11 +14,15 @@ import json
 import os
 import sqlite3
 import sys
+import tempfile
+from contextlib import nullcontext
 from pathlib import Path
+from time import perf_counter
 from typing import Any, Mapping, Sequence
+from urllib.parse import quote
 
 from .merge import aggregate
-from .models import Report, ReportItem, SourceRecord, Vulnerability, utc_timestamp
+from .models import Report, ReportItem, Vulnerability, normalize_ecosystem, normalize_package, utc_timestamp
 from .scoring import score
 from .storage import Repository
 from .sync import ALL_SOURCES, SyncResult, now, run_sync
@@ -140,7 +144,7 @@ def _print_sync(result: SyncResult, *, as_json: bool) -> None:
             error = outcome.error or {}
             print(
                 f"{outcome.source:<9} {outcome.status:<12} kind={error.get('kind')} "
-                f"retryable={error.get('retryable')} {error.get('message')}"
+                f"retryable={error.get('retryable')} {_redact(error.get('message'))}"
             )
     counts = result.counts
     print(
@@ -149,23 +153,125 @@ def _print_sync(result: SyncResult, *, as_json: bool) -> None:
     )
 
 
+def _redact(value: Any) -> Any:
+    """Don't persist credentials from an adapter exception or diagnostic."""
+    if isinstance(value, str):
+        for key in ("GITHUB_TOKEN", "NVD_API_KEY"):
+            secret = os.environ.get(key)
+            if secret:
+                value = value.replace(secret, "[redacted]")
+        return value
+    if isinstance(value, list):
+        return [_redact(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact(item) for key, item in value.items()}
+    return value
+
+
+def _write_report(path: Path, report: Report) -> None:
+    """Replace a report only after its entire JSON document is written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         delete=False) as stream:
+            temp = Path(stream.name)
+            json.dump(report, stream, ensure_ascii=False, indent=2)
+            stream.write("\n")
+        temp.replace(path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
+def _sync_run(args: argparse.Namespace, *, daily: bool) -> int:
+    started, clock = now(), perf_counter()
+    path = _database(args)
+    log = Path(args.log_file) if args.log_file else None
+    report_paths = {}
+    if daily:
+        ecosystem = normalize_ecosystem(args.ecosystem)
+        for name in args.package:
+            name = normalize_package(name, ecosystem)
+            report_paths[name] = Path(args.report_dir) / (
+                f"{quote(ecosystem, safe='')}-{quote(name, safe='')}.json"
+            )
+    destinations = [path, *report_paths.values()] + ([log] if log else [])
+    if len({str(p.resolve()).casefold() for p in destinations}) != len(destinations):
+        raise ValueError("database, log and report paths must be distinct")
+    if log:
+        log.parent.mkdir(parents=True, exist_ok=True)
+    # Open the log before fetching; an unwritable log must not silently leave
+    # an unrecorded run. One line records actual wall-clock timestamps, while
+    # --until is only a logical cutoff (useful for offline fixtures).
+    with log.open("a", encoding="utf-8") if log else nullcontext(None) as stream:
+        result = None
+        reports = []
+        error = None
+        code = 1
+        until = None
+        try:
+            until = utc_timestamp(args.until) if args.until else now()
+            if args.nvd_limit < 0:
+                raise ValueError("--nvd-limit must be non-negative")
+            adapters, missing = (args.adapter_factory or build_adapters)()
+            with Repository(path) as repository:
+                result = run_sync(
+                    repository,
+                    adapters=adapters,
+                    unavailable=missing,
+                    packages=args.package or [],
+                    ecosystem=args.ecosystem,
+                    sources=_sources(args.source),
+                    cve_ids=args.cve or [],
+                    cve_limit=args.nvd_limit,
+                    until=until,
+                )
+                code = result.exit_code()
+                if daily and code == 0:
+                    for name, target in report_paths.items():
+                        report = build_report(
+                            repository.query(ecosystem=ecosystem, package=name),
+                            generated_at=now(),
+                        )
+                        _write_report(target, report)
+                        reports.append({"package": name, "path": str(target), "items": len(report["items"])})
+            if args.json:
+                print(json.dumps(_redact(result.as_dict()), ensure_ascii=False, indent=2))
+            else:
+                _print_sync(result, as_json=False)
+                if daily:
+                    for report in reports:
+                        print(f"wrote {report['items']} item(s) to {report['path']}")
+                    if code:
+                        print("sync incomplete; previous reports retained")
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
+            code, error = 1, _redact(str(exc))
+            print(f"{args.command}: {error}", file=sys.stderr)
+        finally:
+            if stream is not None:
+                entry = {
+                    "schema_version": "1.0", "command": args.command,
+                    "mode": "offline_fixture" if args.adapter_factory else "live",
+                    "trigger": args.trigger, "started_at": started, "finished_at": now(),
+                    "duration_seconds": round(perf_counter() - clock, 6),
+                    "exit_code": code, "until": until,
+                    "ecosystem": args.ecosystem, "packages": args.package or [],
+                    "requested_sources": _sources(args.source),
+                    "sources": result.as_dict()["sources"] if result else [],
+                    "reports": reports, "error": error,
+                }
+                stream.write(json.dumps(_redact(entry), ensure_ascii=False) + "\n")
+                stream.flush()
+        return code
+
+
 def _cmd_sync(args: argparse.Namespace) -> int:
-    until = utc_timestamp(args.until) if args.until else now()
-    adapters, missing = build_adapters()
-    with Repository(_database(args)) as repository:
-        result = run_sync(
-            repository,
-            adapters=adapters,
-            unavailable=missing,
-            packages=args.package or [],
-            ecosystem=args.ecosystem,
-            sources=_sources(args.source),
-            cve_ids=args.cve or [],
-            cve_limit=args.nvd_limit,
-            until=until,
-        )
-    _print_sync(result, as_json=args.json)
-    return result.exit_code()
+    return _sync_run(args, daily=False)
+
+
+def _cmd_daily(args: argparse.Namespace) -> int:
+    return _sync_run(args, daily=True)
 
 
 def _cmd_query(args: argparse.Namespace) -> int:
@@ -186,10 +292,14 @@ def _cmd_query(args: argparse.Namespace) -> int:
 
 
 def _cmd_export(args: argparse.Namespace) -> int:
+    if args.output.resolve() == _database(args).resolve():
+        raise ValueError("report must not overwrite the database")
     with Repository(_database(args)) as repository:
         items = repository.query(ecosystem=args.ecosystem, package=args.package)
+    if args.only_packages:
+        items = [item for item in items if item["affected"]]
     report = build_report(items, generated_at=now())
-    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _write_report(args.output, report)
     print(f"wrote {len(report['items'])} item(s) to {args.output}")
     return 0
 
@@ -207,16 +317,24 @@ def build_parser() -> argparse.ArgumentParser:
     demo.add_argument("--output", type=Path)
     demo.set_defaults(handler=_cmd_demo)
 
-    sync = commands.add_parser("sync", help="fetch sources into the SQLite store")
-    sync.add_argument("--db", help=f"SQLite path, default {DEFAULT_DATABASE}")
-    sync.add_argument("--source", action="append", choices=["all", *ALL_SOURCES])
-    sync.add_argument("--ecosystem", default="PyPI")
-    sync.add_argument("--package", action="append", help="PyPI package, repeatable")
-    sync.add_argument("--cve", action="append", help="explicit CVE id for NVD, repeatable")
-    sync.add_argument("--nvd-limit", type=int, default=25, help="how many known CVEs NVD may query")
-    sync.add_argument("--until", help="freeze the batch timestamp (ISO 8601)")
-    sync.add_argument("--json", action="store_true")
-    sync.set_defaults(handler=_cmd_sync)
+    for command, handler, help_text in (
+        ("sync", _cmd_sync, "fetch sources into the SQLite store"),
+        ("daily", _cmd_daily, "sync, append a JSONL run log, and export each requested package"),
+    ):
+        sync = commands.add_parser(command, help=help_text)
+        sync.add_argument("--db", help=f"SQLite path, default {DEFAULT_DATABASE}")
+        sync.add_argument("--source", action="append", choices=["all", *ALL_SOURCES])
+        sync.add_argument("--ecosystem", default="PyPI")
+        sync.add_argument("--package", action="append", required=command == "daily", help="package, repeatable")
+        sync.add_argument("--cve", action="append", help="explicit CVE id for NVD, repeatable")
+        sync.add_argument("--nvd-limit", type=int, default=25, help="how many known CVEs NVD may query")
+        sync.add_argument("--until", help="freeze the logical batch timestamp (ISO 8601)")
+        sync.add_argument("--json", action="store_true")
+        sync.add_argument("--log-file", type=Path, default=Path("data/sync-runs.jsonl") if command == "daily" else None)
+        sync.add_argument("--trigger", choices=["manual", "scheduled"], default="manual")
+        if command == "daily":
+            sync.add_argument("--report-dir", type=Path, default=Path("data/reports"))
+        sync.set_defaults(handler=handler)
 
     query = commands.add_parser("query", help="list aggregated vulnerabilities")
     query.add_argument("--db")
@@ -230,18 +348,20 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--db")
     export.add_argument("--ecosystem")
     export.add_argument("--package")
+    export.add_argument("--only-packages", action="store_true", help="exclude catalog-only vulnerabilities")
     export.add_argument("--output", type=Path, default=Path("report.json"))
     export.set_defaults(handler=_cmd_export)
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, adapter_factory=None) -> int:
     for stream in (sys.stdout, sys.stderr):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
             reconfigure(errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
+    args.adapter_factory = adapter_factory
     try:
         return args.handler(args)
     except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as error:

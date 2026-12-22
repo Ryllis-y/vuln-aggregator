@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      live_smoke:
+        description: 'Optional limited live smoke (OSV/GHSA; not scheduler acceptance)'
+        type: boolean
+        default: false
 
 jobs:
   test:
@@ -17,10 +23,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Unit tests (offline, no network)
-        env:
-          PYTHONPATH: src
-        run: python -m unittest discover -s tests -v
+      - name: Editable install
+        run: |
+          python -m pip install -e . coverage
+          vuln-aggregator --version
+      - name: Unit tests and coverage (offline)
+        run: |
+          python -m coverage run --source=vuln_aggregator -m unittest discover -s tests -v
+          python -m coverage report -m
+          python -m coverage xml
       - name: Offline demo
         env:
           PYTHONPATH: src
@@ -31,3 +42,42 @@ jobs:
         with:
           name: demo-report
           path: demo-report.json
+      - name: C delivery acceptance
+        run: python scripts/verify_c.py --output c-acceptance
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-python-${{ matrix.python-version }}
+          path: |
+            coverage.xml
+            c-acceptance/fixture-sync.jsonl
+            c-acceptance/reports/*.json
+  windows-dry-run:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e .
+      - run: python -m unittest discover -s tests -v
+      - shell: powershell
+        run: ./scripts/schedule-sync.ps1 -DryRun -Package requests,urllib3
+  live-smoke:
+    if: github.event_name == 'workflow_dispatch' && inputs.live_smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e .
+      - run: vuln-aggregator daily --db live-smoke.sqlite3 --package requests --source osv --source ghsa --log-file smoke.jsonl --report-dir reports
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-smoke
+          path: |
+            smoke.jsonl
+            reports/*.json

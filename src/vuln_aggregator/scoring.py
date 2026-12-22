@@ -1,10 +1,10 @@
 """Priority scoring for aggregated vulnerabilities (member C).
 
-The contract fixes the ranking rule: ``8 × CVSS 3.1 base score + 20 × KEV``,
+The contract fixes the ranking rule: ``8 × selected CVSS base score + 20 × KEV``,
 one decimal place.  A source may publish only a CVSS vector (OSV does), so the
 base score is derived from the vector when the record has no number.  A vector
-that cannot be scored — CVSS v4, v2, malformed — leaves the item unscored
-rather than borrowing a number from another version.
+that cannot be scored leaves the item unscored rather than guessing. CVSS
+4.0 is a last fallback only when the source publishes its numeric base score.
 """
 
 from __future__ import annotations
@@ -87,20 +87,29 @@ def base_score(vector: Any) -> float | None:
 
 def _number(entry: dict[str, Any]) -> float | None:
     """Score for one evidence row: the published number wins, else the vector."""
+    version = entry.get("version")
+    vector = entry.get("vector")
+    if version not in ("3.1", "3.0", "4.0"):
+        return None
+    if isinstance(vector, str) and vector.strip() and not vector.strip().upper().startswith(f"CVSS:{version}/"):
+        return None
     published = entry.get("score")
     if type(published) in (int, float) and 0 <= published <= 10:
         return float(published)
-    return base_score(entry.get("vector"))
+    if version == "4.0":
+        # The v3 formula is not a v4 calculator. Never fabricate a v4 score.
+        return None
+    return base_score(vector)
 
 
 def score(vuln: Vulnerability) -> PriorityScore:
     """Rank one aggregated vulnerability; ``None`` means "needs review".
 
-    CVSS 3.1 wins whenever any 3.1 evidence exists.  3.0 is only used as a
-    fallback, and versions are never mixed or converted.
+    Use a valid 3.1 score first, then 3.0, then source-published 4.0.
+    Versions are never mixed or converted; retain the selected version.
     """
     selected = None
-    for version in ("3.1", "3.0"):
+    for version in ("3.1", "3.0", "4.0"):
         candidates = []
         for entry in vuln["cvss"]:
             if entry["version"] != version or entry["source"] not in SOURCE_ORDER:
