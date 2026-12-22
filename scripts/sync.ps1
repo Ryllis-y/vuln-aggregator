@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Sets PYTHONPATH for the src layout, runs the CLI sync against the five
-    sources, then exports report.json.  Exit code follows the CLI contract:
+    sources, then exports one JSON report per tracked package and appends a JSONL log.  Exit code follows the CLI contract:
     0 all good, 1 a source failed or is unavailable, 2 bad CLI arguments.
 
 .PARAMETER Python
@@ -16,7 +16,7 @@
     SQLite path, relative to the repository root.
 
 .PARAMETER Package
-    PyPI package to track, repeatable.
+    Packages to track (comma-separated with -File).
 
 .PARAMETER Source
     Source to sync, repeatable; defaults to all five.
@@ -25,14 +25,21 @@
     powershell -ExecutionPolicy Bypass -File scripts/sync.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts/sync.ps1 -Package requests -Package urllib3 -Python C:\Python312\python.exe
+    powershell -ExecutionPolicy Bypass -File scripts/sync.ps1 -Package requests,urllib3 -Python C:\Python312\python.exe
 #>
 [CmdletBinding()]
 param(
     [string]$Python = $env:VULN_AGG_PYTHON,
     [string]$Database = 'vulnerabilities.sqlite3',
     [string[]]$Package = @('requests', 'urllib3'),
-    [string[]]$Source = @('all')
+    [string[]]$Source = @('all'),
+    [string]$Ecosystem = 'PyPI',
+    [string]$LogFile = 'data/sync-runs.jsonl',
+    [string]$ReportDir = 'data/reports',
+    [ValidateRange(0, 10000)]
+    [int]$NvdLimit = 25,
+    [ValidateSet('manual', 'scheduled')]
+    [string]$Trigger = 'manual'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -50,25 +57,21 @@ if (-not $interpreter) {
     throw 'No interpreter found. Pass -Python or set VULN_AGG_PYTHON.'
 }
 
+$oldPath = $env:PYTHONPATH
 $env:PYTHONPATH = Join-Path $root 'src'
 Push-Location $root
 try {
-    $arguments = @('-m', 'vuln_aggregator', 'sync', '--db', $Database)
+    $arguments = @('-m', 'vuln_aggregator', 'daily', '--db', $Database,
+                   '--ecosystem', $Ecosystem, '--log-file', $LogFile,
+                   '--report-dir', $ReportDir, '--nvd-limit', "$NvdLimit", '--trigger', $Trigger)
     foreach ($name in $Package) { $arguments += @('--package', $name) }
     foreach ($name in $Source) { $arguments += @('--source', $name) }
 
     Write-Host "== sync: $Database (packages: $($Package -join ', ')) =="
     & $interpreter @arguments
-    $code = $LASTEXITCODE
-    if ($code -ne 0) {
-        Write-Error "sync failed with exit code $code" -ErrorAction Continue
-        exit $code
-    }
-
-    Write-Host '== export: report.json =='
-    & $interpreter -m vuln_aggregator export --db $Database --output report.json
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    exit $LASTEXITCODE
 }
 finally {
     Pop-Location
+    $env:PYTHONPATH = $oldPath
 }

@@ -56,11 +56,19 @@
 
 ## 评分与排序
 
-`priority_score = 8 × CVSS 3.1 基准分 + 20 × KEV`。首版评分区间为 0 至 100，保留一位小数。KEV 为 `true` 时取 1，为 `false` 时取 0。有多条有效 CVSS 3.1 分数时，按 NVD、GHSA、OSV、CNNVD 选择来源，同一来源取较高分并记录向量。两项输入齐全时，`status` 为 `scored`。CVSS 3.1 或 KEV 缺失时，`priority_score` 为 `null`，`status` 为 `needs_review`。同分按 `canonical_id` 排序，待核验项排在有分项之后。
+`priority_score = 8 × 选定 CVSS 基准分 + 20 × KEV`。首版评分区间为 0 至 100，保留一位小数。KEV 为 `true` 时取 1，为 `false` 时取 0。有多条有效 CVSS 3.1 分数时，按 NVD、GHSA、OSV、CNNVD 选择来源，同一来源取较高分并记录向量。两项输入齐全时，`status` 为 `scored`。没有可用基准分或 KEV 缺失时，`priority_score` 为 `null`，`status` 为 `needs_review`。同分按 `canonical_id` 排序，待核验项排在有分项之后。
 
-没有任何 CVSS 3.1 证据时，退回到 CVSS 3.0：公式与来源优先级不变，报告中 `cvss_version` 记为 `3.0`。只有 3.1 与 3.0 都缺失时（例如只有 4.0、v2 或只有 CNNVD 的文本等级）才进入 `needs_review`。3.0 只是回退，3.1 存在时不会参与比较。
+优先有效的 CVSS 3.1，其次 3.0，最后采用来源明确发布的 CVSS 4.0 数字基准分（0–10）。4.0 仅有向量时不使用 3.x 公式推算；v2 与 CNNVD 文本等级同样不补分。报告记录实际选用的 `cvss_version`、来源和向量，不做版本间折算。
 
 例如 CVSS 3.1 基准分为 `7.6`，且 KEV 已收录，优先级为 `80.8`。JSON 报告记录采用的 CVSS 来源与 KEV 状态。
+
+### 每日同步、结构化日志和导出
+
+- `sync --log-file PATH` 可追加 JSON Lines 日志；`daily` 默认启用日志（`data/sync-runs.jsonl`）且要求至少一个 `--package`。`daily` 接收与 `sync` 相同的来源、生态、包和 NVD 上限参数，并在全部选定来源成功后向 `--report-dir` 逐包写入报告。
+- 每行 JSON 包含 `schema_version`、`command`、`mode`、`trigger`、真实 UTC `started_at` / `finished_at`、`duration_seconds`、`exit_code`、逻辑批次截止时间 `until`、`ecosystem`、`packages`、`requested_sources`、`sources`、`reports`、`error`。日志中的 `mode=offline_fixture` 表示通过测试注入适配器而非在线请求。
+- 每个来源状态（`ok`、`failed`、`unavailable`、`skipped`）附 `scope_key`、同步前的 `since`、写入后实际保存的 `through`、耗时、导入摘要/错误分类；未访问的来源检查点为 null。下次同范围请求使用上一次成功的 `through`，失败不推进；快照型适配器仍可全量采集。检查点不意味着该来源的完整全球覆盖。
+- 出口码 0 为选定来源成功或有理由跳过，1 为运行失败/不可访问，2 为参数用法错误。不可启动（无解释器、日志目录不可写）须查看 Windows 任务历史及退出码；不伪造日志。
+- `export --only-packages` 仅排除没有受影响包证据的记录，默认行为仍导出全部条目；`--ecosystem`、`--package` 可组合筛选。报告 schema 1.0 不变，每个文件以原子替换方式更新。日志、数据库和报告文件必须不同。
 
 ## CLI 与 JSON 报告
 

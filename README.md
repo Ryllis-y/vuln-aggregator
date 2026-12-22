@@ -4,7 +4,7 @@
 
 ## 当前进展
 
-五个来源的适配器、SQLite 存储、别名合并、优先级评分、CLI 与同步编排均已实现：同一 CVE 在两个来源中的不同编号会合并成一条，并保留各自的版本范围、CVSS 与参考链接；缺少完整 KEV 快照或 CVSS 3.x 分数时报告会把评分标为待核验。
+五个来源的适配器、SQLite 存储、别名合并、优先级评分、CLI 与同步编排均已实现：同一 CVE 在两个来源中的不同编号会合并成一条，并保留各自的版本范围、CVSS 与参考链接；缺少完整 KEV 快照或 可用 CVSS 基准分时报告会把评分标为待核验。
 
 ## 运行和验证
 
@@ -51,6 +51,40 @@ vuln-aggregator --version
 - [待办清单](docs/BACKLOG.md) 按优先级列出尚未完成的工作与验收标准。
 - [三人分工与开源协作计划](docs/TEAM_PLAN.md) 说明责任、验收与两次交接。
 - [贡献指南](CONTRIBUTING.md) 列出各成员的第一个可交付任务。
+
+## C：每日同步、按包报告与验收
+
+在干净的 Python 3.11+ 虚拟环境中安装并运行：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\vuln-aggregator.exe --version
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe scripts/verify_c.py --output data/c-acceptance
+```
+
+上述离线验收使用合成数据，不依赖网络，不是实际 Windows 定时任务日志。必须使用新的输出目录。真实同步示例：
+
+```powershell
+.\.venv\Scripts\vuln-aggregator.exe daily --package requests --package urllib3 --source all
+.\.venv\Scripts\vuln-aggregator.exe query --ecosystem PyPI --package requests
+.\.venv\Scripts\vuln-aggregator.exe export --package requests --output data/requests.json
+.\.venv\Scripts\vuln-aggregator.exe export --only-packages --output data/packages.json
+```
+
+默认日志 `data/sync-runs.jsonl`，每次运行追加一行，成功后按包导出到 `data/reports/`。部分来源失败则退出 1，并保留以前的报告；已经成功的来源照常入库。五源的访问限制见数据源说明，不保证所有来源均可匿名访问。
+
+与 A 的 npm 适配器合入后，可用 `python scripts/verify_npm.py --output data/npm-integration` 离线联调真实 OSV/GHSA 解析器（模拟 HTTP），再执行 `daily --ecosystem npm --package lodash --source osv --source ghsa --source cisa_kev` 在线采集；它不会把 npm 与 PyPI 的同名包混为一谈。
+
+Windows 计划任务先用 `-DryRun` 查看命令，再在要长期运行的设备显式注册（默认每日 03:30）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/schedule-sync.ps1 -DryRun -Python (Resolve-Path .\.venv\Scripts\python.exe).Path
+# 确认路径及参数后移除 -DryRun 执行注册
+```
+
+参见 [C 验收记录](docs/C_ACCEPTANCE.md) 与 [运行手册](docs/RUNBOOK.md)：真实连续两个自然日自动触发、另一成员从干净环境复现及最终发布必须在合并后的实际设备上验收。
 
 ## 许可证
 

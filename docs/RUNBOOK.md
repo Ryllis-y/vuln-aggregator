@@ -49,12 +49,12 @@ NVD 阶段默认先用库里**有包证据**的 CVE（按 `--nvd-limit` 截断�
 
 ## 评分规则
 
-`priority_score = 8 × CVSS 3.1 基准分 + 20 × KEV`，保留一位小数。
+`priority_score = 8 × 选定 CVSS 基准分 + 20 × KEV`，保留一位小数。
 
 - 来源只给向量时（OSV 的 `CVSS_V3` 只有 vector），C 用 CVSS 3.x 公式算出基准分；来源给了数字则以数字为准。
 - 有多条有效 3.1 证据时按 NVD、GHSA、OSV、CNNVD 选来源，同来源取较高分，并记录所用向量。
-- **CVSS 3.1 优先；完全没有 3.1 证据时回退到 3.0**（公式与来源优先级不变，`cvss_version` 记为 `3.0`）。3.0 只是回退，不会与 3.1 混用；4.0 与 v2 只作为证据保留。
-- 缺少 CVSS 3.1/3.0 分数或 KEV 状态未知时 `priority_score` 为 `null`、`status` 为 `needs_review`，排序时排在已评分项之后。**不会用 CVSS v4/v2 或猜测值补分。**
+- **CVSS 3.1 优先，其次 3.0，最后使用来源发布的 4.0 数字基准分**。记录实际版本，不折算；4.0 仅有向量及 v2 均不计分。
+- 没有可用 CVSS 基准分或 KEV 状态未知时 `priority_score` 为 `null`、`status` 为 `needs_review`，排序时排在已评分项之后。**不会用 3.x 公式推算 4.0，也不会用 v2 或猜测值补分。**
 - 报告排序：已评分在前（分数降序），同分按 `canonical_id`；未评分项在后。
 
 ## 定时同步（Windows）
@@ -74,7 +74,7 @@ Get-ScheduledTask -TaskName VulnAggregatorDailySync | Get-ScheduledTaskInfo
 Unregister-ScheduledTask -TaskName VulnAggregatorDailySync -Confirm:$false
 ```
 
-`sync.ps1` 会先同步再导出 `report.json`，退出码与 CLI 一致；任务失败会保留上一次的 SQLite 数据与检查点，下一次同步从原检查点继续。
+`sync.ps1` 调用 `daily`，在全部选定来源成功后按包导出到 `data/reports/`，并追加 `data/sync-runs.jsonl`。失败来源保留原检查点，成功来源独立提交；同步失败保留上次报告。
 
 ## CI
 
@@ -100,5 +100,17 @@ Unregister-ScheduledTask -TaskName VulnAggregatorDailySync -Confirm:$false
 
 - NVD 只按 CVE 查询，需要先由其他来源产出 CVE；`--nvd-limit` 控制单次查询条数（默认 25）。
 - CNNVD 匿名只开放“最新 20 条 + 按编号详情”，无法枚举；它贡献 CVE 映射与补丁链接，不贡献 CVSS。
-- 只带 CVSS 4.0 或 v2 分数的公告无法按 3.x 计分，保持 `needs_review`（见上节）。
+- 只有 CVSS 4.0 向量（无来源基准分）或 v2 的公告不会猜测分数，保持 `needs_review`。
 - 每次成功导入都会重建聚合结果，适合课程规模的样本；更大规模需要增量聚合。
+
+## 最终验收：计划任务、日志和 npm
+
+1. 在专门长期运行的 Windows 设备安装 Python 3.11+，在合并 A/B/C 后的干净克隆创建虚拟环境并执行 README 的安装与测试步骤。
+2. 先运行 `scripts/schedule-sync.ps1 -DryRun`，检查 Python 的**绝对路径**、时间、工作目录、来源和包。如果已有同名任务，只有明确传入 `-Force` 才会替换。
+3. 使用绝对路径注册：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/schedule-sync.ps1 -Python C:\path\to\python.exe -At 03:30`。任务在当前用户登录时执行，错过触发时间可补跑，但同一任务不会并发执行。
+4. 保持设备和账号可用，等待两个连续自然日自动触发。运行 `Get-ScheduledTask -TaskName VulnAggregatorDailySync | Get-ScheduledTaskInfo` 查看运行记录，及 `Get-Content data/sync-runs.jsonl | ForEach-Object { $_ | ConvertFrom-Json }` 核对两行真实 `mode=live`、`trigger=scheduled`，含 UTC 实际启动/结束、退出码、每个来源状态及检查点（失败不推进）。必要时与 Windows Task Scheduler 历史比对，手工启动和 `--until` 不计入跨日验收。
+5. npm 联调：`python -m vuln_aggregator daily --ecosystem npm --package lodash --source osv --source ghsa --source cisa_kev --db data/npm.sqlite3 --log-file data/npm-runs.jsonl --report-dir data/npm-reports`。需 A npm 适配器合入；使用独立数据库和日志可避免两任务竞争。再执行 `query --db data/npm.sqlite3 --ecosystem npm --package lodash`。
+6. 故障恢复：不要删除数据库或检查点；查看日志错误分类及来源状态。修复访问条件后同参数重试。只在所有选定来源 OK 时生成新的逐包报告，部分成功仍保存成功来源数据。
+7. 另一位成员用干净环境独立复现并在 PR 记录 Python 版本、命令、实际输出、真实两日自动日志和报告；最终发布由项目维护者在全部合并且验收完成后执行，现有 v0.1.0 不覆盖。
+
+CI 检查 editable install、Python 3.11/3.12、覆盖率、离线验收和 Windows dry-run；可在 Actions 手工选择 live smoke（只检查有限的 OSV/GHSA，不代表五源覆盖，也不代替持久化计划任务）。

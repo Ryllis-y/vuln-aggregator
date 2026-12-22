@@ -14,12 +14,13 @@ Sources fall into three scope shapes, all defined by the shared contract:
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from time import perf_counter
 from typing import Mapping, Sequence
 
 from .merge import CVE
-from .models import ImportSummary, SourceAdapter, SourceFetchError, SyncScope
+from .models import ImportSummary, SourceAdapter, SourceFetchError, SyncScope, normalize_ecosystem, normalize_package
 from .storage import Repository
 
 PACKAGE_SOURCES = ("osv", "ghsa")
@@ -33,7 +34,8 @@ def now() -> str:
 
 
 def package_scope(ecosystem: str, packages: Sequence[str], *, until: str) -> SyncScope:
-    wanted = sorted({name.strip() for name in packages if name.strip()})
+    ecosystem = normalize_ecosystem(ecosystem)
+    wanted = sorted({normalize_package(name, ecosystem) for name in packages if name.strip()})
     return {
         "scope_key": f"pkg:{ecosystem}:{'+'.join(wanted)}",
         "ecosystem": ecosystem,
@@ -90,6 +92,10 @@ class Outcome:
     summary: ImportSummary | None = None
     error: dict[str, object] | None = None
     note: str | None = None
+    scope_key: str | None = None
+    since: str | None = None
+    through: str | None = None
+    duration_seconds: float | None = None
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -98,6 +104,10 @@ class Outcome:
             "summary": self.summary,
             "error": self.error,
             "note": self.note,
+            "scope_key": self.scope_key,
+            "since": self.since,
+            "through": self.through,
+            "duration_seconds": self.duration_seconds,
         }
 
 
@@ -130,28 +140,45 @@ class SyncResult:
 
 
 def _apply(repository: Repository, source: str, adapter: SourceAdapter, scope: SyncScope) -> Outcome:
+    started = perf_counter()
+    previous = None
     try:
+        previous = repository.get_sync_state(source, scope["scope_key"])
+        scope = {**scope, "since": previous["through"] if previous else None}
         batch = adapter.fetch(scope)
+        if batch["source"] != source or batch["scope_key"] != scope["scope_key"]:
+            raise ValueError("Adapter returned a different source or scope_key")
         summary = repository.apply_batch(batch)
     except SourceFetchError as error:
-        return Outcome(
+        outcome = Outcome(
             source=source,
             status="failed",
             error={"kind": error.kind, "retryable": error.retryable, "message": error.message},
         )
     except (ValueError, KeyError, TypeError) as error:
-        return Outcome(
+        outcome = Outcome(
             source=source,
             status="failed",
             error={"kind": "invalid_response", "retryable": False, "message": str(error)},
         )
     except sqlite3.Error as error:
-        return Outcome(
+        outcome = Outcome(
             source=source,
             status="failed",
             error={"kind": "storage", "retryable": False, "message": str(error)},
         )
-    return Outcome(source=source, status="ok", summary=summary)
+    else:
+        outcome = Outcome(source=source, status="ok", summary=summary)
+    # Failed writes are rolled back by Repository; record the actual retained
+    # checkpoint, not the requested until timestamp.
+    try:
+        after = repository.get_sync_state(source, scope["scope_key"])
+    except sqlite3.Error:
+        after = None
+    return replace(outcome, scope_key=scope["scope_key"],
+                   since=previous["through"] if previous else None,
+                   through=after["through"] if after else None,
+                   duration_seconds=round(perf_counter() - started, 6))
 
 
 def run_sync(

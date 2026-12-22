@@ -16,17 +16,17 @@
 
 **证据**：`merge.py`、`tests/test_merge.py`、API.md 的“合并规则”。
 
-## 2. 缺失评分不猜：缺 CVSS 3.1 或 KEV 状态即 `needs_review`
+## 2. 缺失评分不猜：缺可用 CVSS 基准分或 KEV 状态即 `needs_review`
 
 **背景**：五个来源的评分信息并不齐整。OSV 的 `severity` 常常只有向量没有分数；GitHub 已开始发 CVSS 4.0；NVD 历史记录里有 3.0；CNNVD 只有“超危/高危”这类文本等级；KEV 只有在拿到完整目录时才能证明“未收录”。
 
-**选择**：CVSS 3.1 优先；完全没有 3.1 证据时回退到 3.0（公式与来源优先级不变，报告中标注 `cvss_version`）。只有 4.0、v2 或 CNNVD 文本等级时保持 `needs_review`。KEV 状态必须是已知的 true/false，否则同样不计分：`priority_score = 8 × 基准分 + 20 × KEV`，否则 `priority_score = null`、`status = needs_review`，排序时排在已评分项之后。4.0/v2 向量作为证据保留在报告里，但不参与计分。
+**选择**：CVSS 3.1 优先，其次 3.0；均无有效分数时采用来源公布的 4.0 数字基准分，报告中标注 `cvss_version`。只有 4.0 向量、v2 或 CNNVD 文本等级时保持 `needs_review`。KEV 状态必须是已知的 true/false，否则同样不计分：`priority_score = 8 × 基准分 + 20 × KEV`，否则 `priority_score = null`、`status = needs_review`，排序时排在已评分项之后。4.0 向量不使用 3.x 公式推算，v2 不参与计分。
 
 **放弃的方案**：
 - 把 4.0/3.0 换算成 3.1——不同版本不可比，换算规则也没有权威依据；3.0 只作为 3.1 缺失时的同族回退，不做折算；
 - 把 CNNVD 等级映射成分数——文本等级没有公开的量化口径，属于伪造 CVSS；
 - KEV 未知按 `false` 处理——会把“可能已被在野利用”的漏洞排到后面，风险方向错误。
 
-**代价**：一部分条目没有排序分，需要人工复核；上游更多公告只发 4.0 时，`needs_review` 比例会上升。3.0 回退让“只发 3.0 的老公告”重新可排序，代价是同一批报告里可能同时出现 3.1 与 3.0 两种口径，因此必须记录 `cvss_version` 以便追溯。
+**代价**：一部分条目没有排序分，需要人工复核；上游只发 4.0 向量而没有数字分数时，`needs_review` 比例会上升。3.0 回退让“只发 3.0 的老公告”重新可排序，代价是同一批报告里可能同时出现 3.1、3.0 与 4.0 三种口径，因此必须记录 `cvss_version` 以便追溯。
 
 **证据**：`scoring.py`、`tests/test_scoring.py`、`docs/RUNBOOK.md` 的“评分规则”。
