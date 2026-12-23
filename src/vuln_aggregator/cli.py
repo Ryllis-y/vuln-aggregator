@@ -185,6 +185,31 @@ def _write_report(path: Path, report: Report) -> None:
             temp.unlink(missing_ok=True)
 
 
+def _resolve_fix_prs(repository: Repository, args: argparse.Namespace) -> None:
+    from .adapters.github_pr import resolve_fix_prs
+
+    ecosystem = normalize_ecosystem(args.ecosystem)
+    packages = {normalize_package(p, ecosystem) for p in args.package or []}
+    cves = {c.strip().upper() for c in args.cve or []}
+    commits = set()
+    for item in repository.query():
+        if not item["fix_commits"]:
+            continue
+        if packages or cves:
+            in_scope = any(a["ecosystem"] == ecosystem and a["package"] in packages for a in item["affected"])
+            if not in_scope and item["canonical_id"] not in cves:
+                continue
+        commits.update(item["fix_commits"])
+    pending = repository.pending_fix_commits(commits)
+    pairs, warning = resolve_fix_prs(pending)
+    repository.cache_fix_prs(pairs)
+    if warning:
+        print(f"fix PR lookup incomplete: {warning}", file=sys.stderr)
+    if not args.json:
+        resolved = sum(pr is not None for pr in pairs.values())
+        print(f"fix PR lookup: {resolved} resolved, {len(commits) - len(pending)} cached")
+
+
 def _sync_run(args: argparse.Namespace, *, daily: bool) -> int:
     started, clock = now(), perf_counter()
     path = _database(args)
@@ -229,6 +254,8 @@ def _sync_run(args: argparse.Namespace, *, daily: bool) -> int:
                     until=until,
                 )
                 code = result.exit_code()
+                if args.resolve_fix_prs and code == 0:
+                    _resolve_fix_prs(repository, args)
                 if daily and code == 0:
                     for name, target in report_paths.items():
                         report = build_report(
@@ -278,9 +305,9 @@ def _cmd_daily(args: argparse.Namespace) -> int:
 def _cmd_query(args: argparse.Namespace) -> int:
     with Repository(_database(args)) as repository:
         items = repository.query(ecosystem=args.ecosystem, package=args.package)
-    report = build_report(items, generated_at=now())
     if args.only_fix_prs:
-        report["items"] = [item for item in report["items"] if item["fix_prs"]]
+        items = [item for item in items if item["fix_prs"]]
+    report = build_report(items, generated_at=now())
     if args.limit:
         report["items"] = report["items"][: args.limit]
     if args.json:
@@ -333,6 +360,8 @@ def build_parser() -> argparse.ArgumentParser:
         sync.add_argument("--package", action="append", required=command == "daily", help="package, repeatable")
         sync.add_argument("--cve", action="append", help="explicit CVE id for NVD, repeatable")
         sync.add_argument("--nvd-limit", type=int, default=25, help="how many known CVEs NVD may query")
+        sync.add_argument("--resolve-fix-prs", action="store_true",
+                          help="check up to 20 tagged fix commits against GitHub and cache matching merged PRs")
         sync.add_argument("--until", help="freeze the logical batch timestamp (ISO 8601)")
         sync.add_argument("--json", action="store_true")
         sync.add_argument("--log-file", type=Path, default=Path("data/sync-runs.jsonl") if command == "daily" else None)

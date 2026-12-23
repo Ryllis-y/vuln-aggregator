@@ -47,6 +47,12 @@ class FixLinksTest(unittest.TestCase):
         a["withdrawn_at"] = "2099-01-02T00:00:00Z"
         self.assertEqual(aggregate([a, b])[0]["fix_prs"], [])
 
+    def test_same_revision_with_and_without_fix_metadata(self):
+        old = record(references=[PR])
+        new = {**old, "fix_references": [PR]}
+        for inputs in ([old, new], [new, old]):
+            self.assertEqual(aggregate(inputs)[0]["fix_prs"], [PR])
+
     def test_old_database_does_not_promote_references_until_resync(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "v1.sqlite3"

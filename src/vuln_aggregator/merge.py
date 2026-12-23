@@ -20,6 +20,12 @@ def cves(record_ids: set[str]) -> set[str]:
     return {value for value in record_ids if CVE.fullmatch(value)}
 
 
+def _revision_key(item: SourceRecord) -> tuple[str, list[str]]:
+    """Prefer enriched evidence only when the original revision is identical."""
+    core = {key: value for key, value in item.items() if key != "fix_references"}
+    return json.dumps(core, sort_keys=True), item.get("fix_references", [])
+
+
 def as_vulnerability(
     records: list[SourceRecord], canonical_id: str | None, warnings: list[str]
 ) -> Vulnerability:
@@ -67,7 +73,7 @@ def aggregate(
         current_time = record["updated_at"]
         if previous_time and (not current_time or datetime.fromisoformat(current_time) < datetime.fromisoformat(previous_time)):
             continue
-        if previous and current_time == previous_time and json.dumps(record, sort_keys=True) < json.dumps(previous, sort_keys=True):
+        if previous and current_time == previous_time and _revision_key(record) < _revision_key(previous):
             continue
         latest[key] = record
 
