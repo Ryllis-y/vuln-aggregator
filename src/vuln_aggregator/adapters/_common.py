@@ -7,9 +7,7 @@ from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from ..models import Source, SourceBatch, SourceFetchError, SourceRecord, SyncScope, normalize_package
-
-PACKAGE_ECOSYSTEMS = {"pypi": "PyPI", "npm": "npm"}
+from ..models import PACKAGE_ECOSYSTEMS, Source, SourceBatch, SourceFetchError, SourceRecord, SyncScope, normalize_package
 
 
 class JsonRequest(Protocol):

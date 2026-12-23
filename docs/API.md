@@ -38,7 +38,7 @@
 | `updated_at` | UTC 时间字符串或 `null` | 上游更新时间。 |
 | `withdrawn_at` | UTC 时间字符串或 `null` | 上游明确撤回时填写。撤回记录保留用于追溯，从有效聚合结果排除。 |
 
-未知或不可适用的列表字段用 `[]`。生态首版用 `PyPI`。A 规范化包名和 ID，B 使用相同规则处理 CLI 过滤值。KEV 条目通过 `source = cisa_kev` 和 CVE 关联，`affected` 可为空。报告保留来源和引用，运行时取得的原始数据按各上游条款处理。
+未知或不可适用的列表字段用 `[]`。包级采集支持 `PyPI` 和 `npm`。A 规范化包名和 ID，B 使用相同规则处理 CLI 过滤值。KEV 条目通过 `source = cisa_kev` 和 CVE 关联，`affected` 可为空。报告保留来源和引用，运行时取得的原始数据按各上游条款处理。
 
 ### 聚合结果 Vulnerability
 
@@ -147,7 +147,7 @@ with Repository("vulnerabilities.sqlite3") as repository:
 ```
 
 - `Repository(path=":memory:")` 支持内存库或文件路径；文件的父目录须已存在。上下文退出时关闭连接，也可显式调用 `close()`。
-- `normalize_identifier` 去除编号首尾空白并转大写；`normalize_ecosystem` 将大小写不同的 PyPI 统一为 `PyPI`；`normalize_package` 对 PyPI 使用小写，并把连续 `-`、`_`、`.` 归一为 `-`。其他生态只去除首尾空白。写入、合并和查询使用相同规则；版本表达式及版本事件保持原文。
+- `normalize_identifier` 去除编号首尾空白并转大写。`normalize_ecosystem` 忽略 PyPI 和 npm 的大小写，并统一为 `PyPI` 和 `npm`。`normalize_package` 对 PyPI 使用小写，并把连续 `-`、`_`、`.` 归一为 `-`。npm 等其他生态的包名只去除首尾空白。写入、合并和查询使用相同规则，版本表达式及版本事件保持原文。
 - 时间接受带时区的 ISO 8601 字符串，统一输出 UTC 的 `Z` 形式；无时区时间拒绝写入。同一来源记录的较旧 `updated_at` 不覆盖较新版本，已有更新时间时也不被未知时间覆盖。重复记录按规范化后的 `(source, source_id)` 计数。
 - `inserted`、`updated`、`unchanged` 统计本批去重后的来源记录。快照取消一个范围的引用、但记录仍属于其他范围时，`removed` 为 0；最后一个范围移除、实际删除来源记录时才计为 1。增量空批保留旧记录，快照空批清空本范围。
 - 混合来源的批次、非法模式、重复编号且内容互相矛盾的批次，以及会使本来源/范围检查点回退的批次均抛出 `ValueError`。其他无效结构也可能抛出 `KeyError` 或 `TypeError`。数据库错误原样抛出供同步编排记录。失败不会推进任何成功检查点。

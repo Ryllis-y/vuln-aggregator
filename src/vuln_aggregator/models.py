@@ -146,6 +146,7 @@ class Repository(Protocol):
 
 
 SOURCES = frozenset(("osv", "ghsa", "nvd", "cisa_kev", "cnnvd"))
+PACKAGE_ECOSYSTEMS = {"pypi": "PyPI", "npm": "npm"}
 
 
 def normalize_identifier(value: str) -> str:
@@ -159,7 +160,7 @@ def normalize_ecosystem(value: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError("Expected a non-empty ecosystem")
     value = value.strip()
-    return "PyPI" if value.casefold() == "pypi" else value
+    return PACKAGE_ECOSYSTEMS.get(value.casefold(), value)
 
 
 def normalize_package(value: str, ecosystem: str = "PyPI") -> str:
