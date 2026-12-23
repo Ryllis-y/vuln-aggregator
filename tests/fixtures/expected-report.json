@@ -70,6 +70,8 @@
         "https://example.com/ghsa/demo-1",
         "https://example.com/osv/demo-1"
       ],
+      "fix_prs": [],
+      "fix_commits": [],
       "kev": null,
       "kev_as_of": null,
       "warnings": [],

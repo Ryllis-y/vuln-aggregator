@@ -134,21 +134,22 @@ def _normalize(item: dict[str, Any], detail: dict[str, Any]) -> SourceRecord:
         if isinstance(cve, str) and cve.strip().upper().startswith("CVE-")
         else []
     )
-    references = []
-    patch = detail.get("officialPatchLink")
-    if isinstance(patch, str) and patch.startswith("http"):
-        references.append(patch)
     updated = detail.get("updateTime") or detail.get("publishDate") or item.get("publishTime")
-    return {
+    record: SourceRecord = {
         "source": "cnnvd",
         "source_id": required_text(identifier),
         "aliases": aliases,
         "affected": [],
         "cvss": [],
-        "references": references,
+        "references": [],
         "updated_at": optional_utc(updated) if updated else None,
         "withdrawn_at": None,
     }
+    patch = detail.get("officialPatchLink")
+    if isinstance(patch, str) and patch.startswith("http"):
+        record["references"].append(patch)
+        record["fix_references"] = [patch]
+    return record
 
 
 __all__ = ["CnnvdAdapter", "BASE_URL", "APP_ID", "LATEST_PATH", "DETAIL_PATH"]

@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
 
+from .fix_links import github_fix_url
 from .models import SourceBatch, SourceRecord, Vulnerability, normalize_record, utc_timestamp
 
 CVE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}")
@@ -28,6 +29,10 @@ def as_vulnerability(
         first = records[0]
         canonical_id = f"{first['source']}:{first['source_id']}"
     aliases.discard(canonical_id)
+    fixes = sorted({
+        url for record in records for raw in record.get("fix_references", [])
+        if (url := github_fix_url(raw)) is not None
+    })
     return {
         "canonical_id": canonical_id,
         "aliases": sorted(aliases),
@@ -35,6 +40,8 @@ def as_vulnerability(
         "affected": [entry | ref for record, ref in zip(records, refs) for entry in record["affected"]],
         "cvss": [entry | ref for record, ref in zip(records, refs) for entry in record["cvss"]],
         "references": sorted({url for record in records for url in record["references"]}),
+        "fix_prs": [url for url in fixes if url.rsplit("/", 2)[1] == "pull"],
+        "fix_commits": [url for url in fixes if url.rsplit("/", 2)[1] == "commit"],
         "kev": None,
         "kev_as_of": None,
         "warnings": sorted(set(warnings) | evidence_warnings(records)),

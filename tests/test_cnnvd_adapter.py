@@ -55,6 +55,7 @@ class TestCnnvdAdapter(unittest.TestCase):
         self.assertEqual(record["affected"], [])
         self.assertEqual(record["cvss"], [])
         self.assertEqual(record["references"], ["https://my.f5.com/manage/s/article/K000163926"])
+        self.assertEqual(record["fix_references"], record["references"])
         self.assertEqual(record["updated_at"], "2026-11-19T16:42:00Z")
 
         self.assertEqual(len(calls), 4)
@@ -76,6 +77,7 @@ class TestCnnvdAdapter(unittest.TestCase):
         self.assertEqual(len(batch["records"]), 3)
         self.assertEqual(len(calls), 2)
         self.assertTrue(all(record["aliases"] == [] for record in batch["records"]))
+        self.assertTrue(all(not record.get("fix_references") for record in batch["records"]))
         self.assertEqual(
             {record["updated_at"] for record in batch["records"]},
             {"2026-11-18T00:00:00Z", "2026-11-11T00:00:00Z", "2026-11-05T00:00:00Z"},

@@ -41,6 +41,26 @@ class TestNvdAdapter(unittest.TestCase):
         self.assertIn("cveId=CVE-2024-35195", calls[0][0])
         self.assertIsNone(calls[0][1])
 
+    def test_patch_tags_must_be_explicit_and_duplicates_are_removed(self):
+        patch = "https://github.com/urllib3/urllib3/pull/1800"
+        related = "https://github.com/example/demo/pull/12"
+        untagged = "https://github.com/example/demo/pull/13"
+        malformed = "https://github.com/example/demo/pull/14"
+        payload = {"vulnerabilities": [{"cve": {
+            "id": "CVE-2020-26137", "lastModified": "2024-05-01T00:00:00Z",
+            "references": [
+                {"url": patch, "tags": ["Third Party Advisory", "Patch"]},
+                {"url": patch, "tags": ["Patch"]},
+                {"url": related, "tags": ["Third Party Advisory"]},
+                {"url": untagged},
+                {"url": malformed, "tags": "Patch"},
+            ],
+        }}]}
+        adapter = NvdAdapter(lambda url, *, headers=None: (payload, {}))
+        [record] = adapter.fetch(scope("CVE-2020-26137"))["records"]
+        self.assertEqual(record["references"], sorted([patch, related, untagged, malformed]))
+        self.assertEqual(record["fix_references"], [patch])
+
     def test_paces_requests_and_sends_the_api_key(self):
         payload = {"vulnerabilities": []}
         calls = []

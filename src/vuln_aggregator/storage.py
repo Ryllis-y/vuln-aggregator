@@ -348,6 +348,11 @@ class Repository:
                 "SELECT payload FROM vulnerabilities ORDER BY canonical_id"
             )
         ]
+        # Old materialized rows have only untyped references. A new source
+        # snapshot can supply the missing fix evidence without a migration.
+        for item in results:
+            item.setdefault("fix_prs", [])
+            item.setdefault("fix_commits", [])
         if ecosystem is None and package is None:
             return results
         return [

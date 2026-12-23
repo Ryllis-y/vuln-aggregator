@@ -67,6 +67,8 @@
       "https://example.com/ghsa/demo-1",
       "https://example.com/osv/demo-1"
     ],
+    "fix_prs": [],
+    "fix_commits": [],
     "kev": false,
     "kev_as_of": "2099-01-02T00:00:00Z",
     "warnings": []

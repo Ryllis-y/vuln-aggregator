@@ -65,6 +65,7 @@ def _format(item: ReportItem) -> str:
     return (
         f"{item['canonical_id']:<18} {label:<13} kev={kev:<7} "
         f"sources={sources:<24} packages={packages}"
+        + "".join(f"\n    fix_pr={url}" for url in item["fix_prs"])
     )
 
 
@@ -278,6 +279,8 @@ def _cmd_query(args: argparse.Namespace) -> int:
     with Repository(_database(args)) as repository:
         items = repository.query(ecosystem=args.ecosystem, package=args.package)
     report = build_report(items, generated_at=now())
+    if args.only_fix_prs:
+        report["items"] = [item for item in report["items"] if item["fix_prs"]]
     if args.limit:
         report["items"] = report["items"][: args.limit]
     if args.json:
@@ -298,6 +301,8 @@ def _cmd_export(args: argparse.Namespace) -> int:
         items = repository.query(ecosystem=args.ecosystem, package=args.package)
     if args.only_packages:
         items = [item for item in items if item["affected"]]
+    if args.only_fix_prs:
+        items = [item for item in items if item["fix_prs"]]
     report = build_report(items, generated_at=now())
     _write_report(args.output, report)
     print(f"wrote {len(report['items'])} item(s) to {args.output}")
@@ -342,6 +347,7 @@ def build_parser() -> argparse.ArgumentParser:
     query.add_argument("--package")
     query.add_argument("--limit", type=int)
     query.add_argument("--json", action="store_true")
+    query.add_argument("--only-fix-prs", action="store_true", help="only show vulnerabilities with a fix PR")
     query.set_defaults(handler=_cmd_query)
 
     export = commands.add_parser("export", help="write the scored JSON report")
@@ -349,6 +355,7 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--ecosystem")
     export.add_argument("--package")
     export.add_argument("--only-packages", action="store_true", help="exclude catalog-only vulnerabilities")
+    export.add_argument("--only-fix-prs", action="store_true", help="only export vulnerabilities with a fix PR")
     export.add_argument("--output", type=Path, default=Path("report.json"))
     export.set_defaults(handler=_cmd_export)
     return parser
