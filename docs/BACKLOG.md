@@ -77,9 +77,8 @@
 
 ### D6. 多生态支持
 
-- **现状**：OSV/GHSA 适配器只接受 PyPI 包（`pypi_packages`），其他生态直接报“Configure at least one PyPI package”。
-- **影响**：题目要求覆盖“编程语言生态”，目前只有 Python 实证。
-- **验收**：放开生态参数，补 npm/Go/Maven 的样本与测试；CLI 的 `--ecosystem` 真正生效。
+- **现状**：OSV 和 GitHub Advisory 已支持 PyPI 与 npm，并通过现有 CLI 验证。实测和复现命令见 [数据来源与采集范围](DATA_SOURCES.md)。
+- **剩余范围**：扩展 Go、Maven 等生态时，分别验证查询参数、包坐标、版本范围与修复版本，并补样本和离线测试。
 - **负责**：A + C。
 
 ### D7. 报告消费形态

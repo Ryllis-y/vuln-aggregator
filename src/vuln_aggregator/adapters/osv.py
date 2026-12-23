@@ -1,12 +1,15 @@
-"""OSV package-query adapter for configured PyPI packages."""
+"""OSV package-query adapter for PyPI and npm."""
 
 import re
 from typing import Any
 
-from ..models import AffectedPackage, Cvss, Event, EventRange, ExpressionRange, SourceBatch, SourceRecord, SyncScope
+from ..models import (
+    AffectedPackage, Cvss, Event, EventRange, ExpressionRange, SourceBatch, SourceRecord, SyncScope,
+    normalize_package,
+)
 from ._common import (
-    JsonClient, JsonRequest, add_record, invalid, normalize_package, object_list,
-    optional_text, pypi_packages, required_text, snapshot, strings,
+    JsonClient, JsonRequest, add_record, invalid, object_list,
+    optional_text, package_ecosystem, package_targets, required_text, snapshot, strings,
 )
 
 QUERY_URL = "https://api.osv.dev/v1/query"
@@ -19,7 +22,8 @@ def _affected(raw: dict[str, Any]) -> AffectedPackage | None:
         return None
     if not isinstance(package, dict):
         raise ValueError("Invalid affected package")
-    if required_text(package.get("ecosystem")).casefold() != "pypi":
+    ecosystem = package_ecosystem(required_text(package.get("ecosystem")))
+    if ecosystem is None:
         return None
     ranges: list[EventRange | ExpressionRange] = []
     fixed_versions: set[str] = set()
@@ -48,7 +52,7 @@ def _affected(raw: dict[str, Any]) -> AffectedPackage | None:
     for version in strings(raw.get("versions", [])):
         ranges.append({"kind": "expression", "expression": f"=={version}"})
     return {
-        "ecosystem": "PyPI", "package": normalize_package(required_text(package.get("name"))),
+        "ecosystem": ecosystem, "package": normalize_package(required_text(package.get("name")), ecosystem),
         "ranges": ranges, "fixed_versions": sorted(fixed_versions),
     }
 
@@ -83,8 +87,9 @@ class OsvAdapter:
 
     def fetch(self, scope: SyncScope) -> SourceBatch:
         records: dict[str, SourceRecord] = {}
-        for package in pypi_packages("osv", scope):
-            body: dict[str, Any] = {"package": {"ecosystem": "PyPI", "name": package}}
+        ecosystem, packages = package_targets("osv", scope)
+        for package in packages:
+            body: dict[str, Any] = {"package": {"ecosystem": ecosystem, "name": package}}
             tokens: set[str] = set()
             while True:
                 response, _ = self._request(QUERY_URL, body=body)

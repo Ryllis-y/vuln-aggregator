@@ -51,5 +51,26 @@ class TestOsvAdapter(unittest.TestCase):
     def test_unsupported_scope_fails_before_request(self):
         fake = Mock()
         with self.assertRaises(SourceFetchError):
-            OsvAdapter(fake).fetch({**SCOPE, "ecosystem": "npm"})
+            OsvAdapter(fake).fetch({**SCOPE, "ecosystem": "Go"})
         fake.assert_not_called()
+
+    def test_npm_scope_preserves_scoped_package_name_and_semver_events(self):
+        package = "@demo/core.utils"
+        fake = Mock(return_value=({"vulns": [{
+            "id": "OSV-DEMO-NPM",
+            "modified": SCOPE["until"],
+            "affected": [{
+                "package": {"ecosystem": "npm", "name": package},
+                "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}],
+            }],
+        }]}, {}))
+
+        batch = OsvAdapter(fake).fetch({**SCOPE, "ecosystem": "npm", "packages": [package, f" {package} "]})
+
+        fake.assert_called_once_with(QUERY_URL, body={"package": {"ecosystem": "npm", "name": package}})
+        [record] = batch["records"]
+        [affected] = record["affected"]
+        self.assertEqual(affected["ecosystem"], "npm")
+        self.assertEqual(affected["package"], package)
+        self.assertEqual(affected["ranges"], [{"kind": "events", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}])
+        self.assertEqual(affected["fixed_versions"], ["1.2.0"])

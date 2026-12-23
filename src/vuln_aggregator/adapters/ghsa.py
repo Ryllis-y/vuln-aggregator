@@ -1,17 +1,18 @@
-"""GitHub Advisory adapter for configured PyPI packages."""
+"""GitHub Advisory package-query adapter for PyPI and npm."""
 
 import re
 from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
-from ..models import AffectedPackage, Cvss, SourceBatch, SourceRecord, SyncScope
+from ..models import AffectedPackage, Cvss, SourceBatch, SourceRecord, SyncScope, normalize_package
 from ._common import (
-    JsonClient, JsonRequest, add_record, invalid, normalize_package, object_list,
-    optional_text, pypi_packages, required_text, snapshot, strings,
+    JsonClient, JsonRequest, add_record, invalid, object_list,
+    optional_text, package_ecosystem, package_targets, required_text, snapshot, strings,
 )
 
 ADVISORIES_URL = "https://api.github.com/advisories"
+GITHUB_ECOSYSTEM = {"PyPI": "pip", "npm": "npm"}
 NEXT_LINK = re.compile(r'<([^>]+)>\s*;\s*rel="next"', flags=re.IGNORECASE)
 
 
@@ -31,12 +32,16 @@ def _affected(raw: dict[str, Any]) -> AffectedPackage | None:
     package = raw.get("package")
     if not isinstance(package, dict):
         raise ValueError("Invalid affected package")
-    if required_text(package.get("ecosystem")).casefold() not in {"pip", "pypi"}:
+    ecosystem = required_text(package.get("ecosystem"))
+    if ecosystem.strip().casefold() == "pip":
+        ecosystem = "PyPI"
+    ecosystem = package_ecosystem(ecosystem)
+    if ecosystem is None:
         return None
     vulnerable = optional_text(raw.get("vulnerable_version_range"))
     fixed = optional_text(raw.get("first_patched_version"))
     return {
-        "ecosystem": "PyPI", "package": normalize_package(required_text(package.get("name"))),
+        "ecosystem": ecosystem, "package": normalize_package(required_text(package.get("name")), ecosystem),
         "ranges": [{"kind": "expression", "expression": vulnerable}] if vulnerable else [],
         "fixed_versions": [fixed] if fixed else [],
     }
@@ -97,8 +102,11 @@ class GhsaAdapter:
 
     def fetch(self, scope: SyncScope) -> SourceBatch:
         records: dict[str, SourceRecord] = {}
-        for package in pypi_packages("ghsa", scope):
-            query = urlencode({"ecosystem": "pip", "affects": package, "type": "reviewed", "per_page": 100})
+        ecosystem, packages = package_targets("ghsa", scope)
+        for package in packages:
+            query = urlencode({
+                "ecosystem": GITHUB_ECOSYSTEM[ecosystem], "affects": package, "type": "reviewed", "per_page": 100,
+            })
             url: str | None = f"{ADVISORIES_URL}?{query}"
             visited = set()
             while url:
@@ -109,7 +117,10 @@ class GhsaAdapter:
                 try:
                     for advisory in object_list(response):
                         record = _normalize(advisory)
-                        if any(item["package"] == package for item in record["affected"]):
+                        if any(
+                            (item["ecosystem"], item["package"]) == (ecosystem, package)
+                            for item in record["affected"]
+                        ):
                             add_record("ghsa", records, record)
                     url = _next_page(headers)
                 except (ValueError, TypeError) as error:

@@ -88,6 +88,15 @@ class StorageTest(unittest.TestCase):
         self.assertEqual(len(self.repo.query(ecosystem=" pYpI ", package=" OTHER ")), 1)
         self.assertEqual(len(self.repo.query(package="Demo_Package")), 1)
 
+    def test_npm_ecosystem_is_case_insensitive_but_package_spelling_is_preserved(self):
+        package = "@demo/core.utils"
+        self.repo.apply_batch(batch([record(affected=[affected(package, "npm")])]))
+
+        [item] = self.repo.query(ecosystem=" NPM ", package=package)
+        self.assertEqual(item["affected"][0]["ecosystem"], "npm")
+        self.assertEqual(item["affected"][0]["package"], package)
+        self.assertEqual(self.repo.query(ecosystem="npm", package="@demo/core-utils"), [])
+
     def test_normalized_identity_and_query_results_are_detached(self):
         self.repo.apply_batch(batch([record(source_id=" pysec-2099-1 ", affected=[affected("Demo___Package")])]))
         self.assertEqual(self.repo.apply_batch(batch([record()]))["unchanged"], 1)

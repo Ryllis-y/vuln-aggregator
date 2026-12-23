@@ -1,14 +1,13 @@
 """Validation and transport shared by advisory feed adapters."""
 
 import json
-import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from ..models import Source, SourceBatch, SourceFetchError, SourceRecord, SyncScope
+from ..models import PACKAGE_ECOSYSTEMS, Source, SourceBatch, SourceFetchError, SourceRecord, SyncScope, normalize_package
 
 
 class JsonRequest(Protocol):
@@ -65,15 +64,18 @@ def invalid(source: Source, message: str) -> SourceFetchError:
     return SourceFetchError(source, "invalid_response", False, message)
 
 
-def normalize_package(value: str) -> str:
-    return re.sub(r"[-_.]+", "-", value).lower()
+def package_ecosystem(value: str) -> str | None:
+    return PACKAGE_ECOSYSTEMS.get(value.strip().casefold())
 
 
-def pypi_packages(source: Source, scope: SyncScope) -> list[str]:
-    packages = sorted({normalize_package(package.strip()) for package in scope["packages"] if package.strip()})
-    if scope["ecosystem"].casefold() != "pypi" or not packages:
-        raise SourceFetchError(source, "unavailable", False, "Configure at least one PyPI package")
-    return packages
+def package_targets(source: Source, scope: SyncScope) -> tuple[str, list[str]]:
+    ecosystem = package_ecosystem(scope["ecosystem"])
+    if ecosystem is None:
+        raise SourceFetchError(source, "unavailable", False, "Supported package ecosystems are PyPI and npm")
+    packages = sorted({normalize_package(package, ecosystem) for package in scope["packages"] if package.strip()})
+    if not packages:
+        raise SourceFetchError(source, "unavailable", False, "Configure at least one package")
+    return ecosystem, packages
 
 
 def snapshot(source: Source, scope: SyncScope, records: dict[str, SourceRecord]) -> SourceBatch:
