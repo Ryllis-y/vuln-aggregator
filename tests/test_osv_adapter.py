@@ -34,6 +34,23 @@ class TestOsvAdapter(unittest.TestCase):
         self.assertEqual(record["cvss"][0]["version"], "3.1")
         self.assertIsNone(record["cvss"][0]["score"])
 
+    def test_only_explicit_fix_urls_are_saved_as_fix_references(self):
+        pr = "https://github.com/example/demo/pull/7"
+        commit = "https://github.com/example/demo/commit/1234567"
+        related = "https://github.com/example/demo/pull/8"
+        fake = Mock(return_value=({"vulns": [{
+            "id": "OSV-DEMO-1", "modified": SCOPE["until"],
+            "references": [
+                {"type": "FIX", "url": pr},
+                {"type": "WEB", "url": related},
+                {"type": "FIX", "url": commit},
+                {"type": "FIX", "url": pr},
+            ],
+        }]}, {}))
+        [record] = OsvAdapter(fake).fetch(SCOPE)["records"]
+        self.assertEqual(record["references"], [commit, pr, related])
+        self.assertEqual(record["fix_references"], [commit, pr])
+
     def test_repeated_token_invalidates_batch(self):
         fake = Mock(return_value=({"next_page_token": "duplicate"}, {}))
         with self.assertRaises(SourceFetchError) as raised:
@@ -69,6 +86,7 @@ class TestOsvAdapter(unittest.TestCase):
 
         fake.assert_called_once_with(QUERY_URL, body={"package": {"ecosystem": "npm", "name": package}})
         [record] = batch["records"]
+        self.assertFalse(record.get("fix_references"))
         [affected] = record["affected"]
         self.assertEqual(affected["ecosystem"], "npm")
         self.assertEqual(affected["package"], package)

@@ -65,6 +65,7 @@ def _format(item: ReportItem) -> str:
     return (
         f"{item['canonical_id']:<18} {label:<13} kev={kev:<7} "
         f"sources={sources:<24} packages={packages}"
+        + "".join(f"\n    fix_pr={url}" for url in item["fix_prs"])
     )
 
 
@@ -184,6 +185,31 @@ def _write_report(path: Path, report: Report) -> None:
             temp.unlink(missing_ok=True)
 
 
+def _resolve_fix_prs(repository: Repository, args: argparse.Namespace) -> None:
+    from .adapters.github_pr import resolve_fix_prs
+
+    ecosystem = normalize_ecosystem(args.ecosystem)
+    packages = {normalize_package(p, ecosystem) for p in args.package or []}
+    cves = {c.strip().upper() for c in args.cve or []}
+    commits = set()
+    for item in repository.query():
+        if not item["fix_commits"]:
+            continue
+        if packages or cves:
+            in_scope = any(a["ecosystem"] == ecosystem and a["package"] in packages for a in item["affected"])
+            if not in_scope and item["canonical_id"] not in cves:
+                continue
+        commits.update(item["fix_commits"])
+    pending = repository.pending_fix_commits(commits)
+    pairs, warning = resolve_fix_prs(pending)
+    repository.cache_fix_prs(pairs)
+    if warning:
+        print(f"fix PR lookup incomplete: {warning}", file=sys.stderr)
+    if not args.json:
+        resolved = sum(pr is not None for pr in pairs.values())
+        print(f"fix PR lookup: {resolved} resolved, {len(commits) - len(pending)} cached")
+
+
 def _sync_run(args: argparse.Namespace, *, daily: bool) -> int:
     started, clock = now(), perf_counter()
     path = _database(args)
@@ -228,6 +254,8 @@ def _sync_run(args: argparse.Namespace, *, daily: bool) -> int:
                     until=until,
                 )
                 code = result.exit_code()
+                if args.resolve_fix_prs and code == 0:
+                    _resolve_fix_prs(repository, args)
                 if daily and code == 0:
                     for name, target in report_paths.items():
                         report = build_report(
@@ -277,6 +305,8 @@ def _cmd_daily(args: argparse.Namespace) -> int:
 def _cmd_query(args: argparse.Namespace) -> int:
     with Repository(_database(args)) as repository:
         items = repository.query(ecosystem=args.ecosystem, package=args.package)
+    if args.only_fix_prs:
+        items = [item for item in items if item["fix_prs"]]
     report = build_report(items, generated_at=now())
     if args.limit:
         report["items"] = report["items"][: args.limit]
@@ -298,6 +328,8 @@ def _cmd_export(args: argparse.Namespace) -> int:
         items = repository.query(ecosystem=args.ecosystem, package=args.package)
     if args.only_packages:
         items = [item for item in items if item["affected"]]
+    if args.only_fix_prs:
+        items = [item for item in items if item["fix_prs"]]
     report = build_report(items, generated_at=now())
     _write_report(args.output, report)
     print(f"wrote {len(report['items'])} item(s) to {args.output}")
@@ -328,6 +360,8 @@ def build_parser() -> argparse.ArgumentParser:
         sync.add_argument("--package", action="append", required=command == "daily", help="package, repeatable")
         sync.add_argument("--cve", action="append", help="explicit CVE id for NVD, repeatable")
         sync.add_argument("--nvd-limit", type=int, default=25, help="how many known CVEs NVD may query")
+        sync.add_argument("--resolve-fix-prs", action="store_true",
+                          help="check up to 20 tagged fix commits against GitHub and cache matching merged PRs")
         sync.add_argument("--until", help="freeze the logical batch timestamp (ISO 8601)")
         sync.add_argument("--json", action="store_true")
         sync.add_argument("--log-file", type=Path, default=Path("data/sync-runs.jsonl") if command == "daily" else None)
@@ -342,6 +376,7 @@ def build_parser() -> argparse.ArgumentParser:
     query.add_argument("--package")
     query.add_argument("--limit", type=int)
     query.add_argument("--json", action="store_true")
+    query.add_argument("--only-fix-prs", action="store_true", help="only show vulnerabilities with a fix PR")
     query.set_defaults(handler=_cmd_query)
 
     export = commands.add_parser("export", help="write the scored JSON report")
@@ -349,6 +384,7 @@ def build_parser() -> argparse.ArgumentParser:
     export.add_argument("--ecosystem")
     export.add_argument("--package")
     export.add_argument("--only-packages", action="store_true", help="exclude catalog-only vulnerabilities")
+    export.add_argument("--only-fix-prs", action="store_true", help="only export vulnerabilities with a fix PR")
     export.add_argument("--output", type=Path, default=Path("report.json"))
     export.set_defaults(handler=_cmd_export)
     return parser

@@ -6,6 +6,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from datetime import datetime
 
+from .fix_links import github_fix_url
 from .models import SourceBatch, SourceRecord, Vulnerability, normalize_record, utc_timestamp
 
 CVE = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}")
@@ -19,6 +20,12 @@ def cves(record_ids: set[str]) -> set[str]:
     return {value for value in record_ids if CVE.fullmatch(value)}
 
 
+def _revision_key(item: SourceRecord) -> tuple[str, list[str]]:
+    """Prefer enriched evidence only when the original revision is identical."""
+    core = {key: value for key, value in item.items() if key != "fix_references"}
+    return json.dumps(core, sort_keys=True), item.get("fix_references", [])
+
+
 def as_vulnerability(
     records: list[SourceRecord], canonical_id: str | None, warnings: list[str]
 ) -> Vulnerability:
@@ -28,6 +35,10 @@ def as_vulnerability(
         first = records[0]
         canonical_id = f"{first['source']}:{first['source_id']}"
     aliases.discard(canonical_id)
+    fixes = sorted({
+        url for record in records for raw in record.get("fix_references", [])
+        if (url := github_fix_url(raw)) is not None
+    })
     return {
         "canonical_id": canonical_id,
         "aliases": sorted(aliases),
@@ -35,6 +46,8 @@ def as_vulnerability(
         "affected": [entry | ref for record, ref in zip(records, refs) for entry in record["affected"]],
         "cvss": [entry | ref for record, ref in zip(records, refs) for entry in record["cvss"]],
         "references": sorted({url for record in records for url in record["references"]}),
+        "fix_prs": [url for url in fixes if url.rsplit("/", 2)[1] == "pull"],
+        "fix_commits": [url for url in fixes if url.rsplit("/", 2)[1] == "commit"],
         "kev": None,
         "kev_as_of": None,
         "warnings": sorted(set(warnings) | evidence_warnings(records)),
@@ -60,7 +73,7 @@ def aggregate(
         current_time = record["updated_at"]
         if previous_time and (not current_time or datetime.fromisoformat(current_time) < datetime.fromisoformat(previous_time)):
             continue
-        if previous and current_time == previous_time and json.dumps(record, sort_keys=True) < json.dumps(previous, sort_keys=True):
+        if previous and current_time == previous_time and _revision_key(record) < _revision_key(previous):
             continue
         latest[key] = record
 

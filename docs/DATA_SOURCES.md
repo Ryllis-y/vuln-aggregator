@@ -10,6 +10,13 @@
 | CISA KEV | `GET https://www.cisa.gov/.../known_exploited_vulnerabilities.json` | 无 | 完整目录 | 快照 |
 | CNNVD | `POST https://www.cnnvd.org.cn/cnnvdweb/**` | 站点前端游客签名 | 最新 20 条公告 | 增量 |
 
+## 修复 PR 的核验规则
+
+1. 保留 [OSV 的 FIX 引用](https://ossf.github.io/osv-schema/#references-field)、[NVD 的 Patch 标记](https://nvd.nist.gov/vuln/detail/CVE-2020-26137) 和 CNNVD 的 `officialPatchLink`。普通引用、讨论和公告库自身的修订只保留在 `references` 中。
+2. 从带修复标记的引用中识别 GitHub 的 PR 链接和完整 40 位提交链接。直接来自公告的修复 PR 按来源标注收录，程序不单独核验这类 PR 的合并状态。其他代码托管平台暂不单列。
+3. 可选的 `--resolve-fix-prs` 通过 [GitHub 的提交关联 PR 接口](https://docs.github.com/en/rest/commits/commits#list-pull-requests-associated-with-a-commit) 匿名查询。只接受同一仓库、已有合并时间且 `merge_commit_sha` 与修复提交完全相同的唯一 PR。一次最多核查 20 个提交。仅有分支内提交、仓库改名、返回多项匹配或无权访问时可能找不到对应 PR。
+4. 首次核验优先于复查。命中结果在该 SQLite 库中复用，未命中可在 24 小时后重试。GitHub 限流、超时或连接中断时打印警告，保留已匹配的结果并继续生成报告。来源撤回或移除修复提交后，缓存中的关联随即停止显示。
+
 ## 五源验收记录
 
 2026-12-21 19:55（UTC+8）从空库复核。OSV 和 GitHub Advisory 使用 PyPI 的 `requests`、`urllib3` 和 npm 的 `lodash`。NVD 按 CVE 补查两条，CISA KEV 验证完整目录，CNNVD 单独核验一条官网访客公告及详情。以下数量是当天快照。

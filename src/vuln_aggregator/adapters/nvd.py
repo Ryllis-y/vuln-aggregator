@@ -109,19 +109,26 @@ def _normalize(cve: dict[str, Any]) -> SourceRecord:
             entry["version"] = fallback_version
         cvss.append(entry)
 
-    references = sorted({
-        required_text(reference.get("url"))
-        for reference in object_list(cve.get("references", []))
-    })
+    references: set[str] = set()
+    fixes: set[str] = set()
+    for reference in object_list(cve.get("references", [])):
+        url = required_text(reference.get("url"))
+        references.add(url)
+        tags = reference.get("tags")
+        if isinstance(tags, list) and "Patch" in tags:
+            fixes.add(url)
     last_modified = required_text(cve.get("lastModified"))
     rejected = cve.get("vulnStatus") == "Rejected"
-    return {
+    record: SourceRecord = {
         "source": "nvd",
         "source_id": required_text(cve.get("id")).upper(),
         "aliases": [],
         "affected": [],
         "cvss": cvss,
-        "references": references,
+        "references": sorted(references),
         "updated_at": utc_text(last_modified),
         "withdrawn_at": utc_text(last_modified) if rejected else None,
     }
+    if fixes:
+        record["fix_references"] = sorted(fixes)
+    return record

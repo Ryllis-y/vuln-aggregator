@@ -4,6 +4,7 @@ import json
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
+from time import time
 from typing import Any
 
 from .merge import aggregate, apply_kev_state, identifiers
@@ -337,6 +338,47 @@ class Repository:
             apply_kev_state(results, snapshot)
         self._write_results(results)
 
+    def _fix_pr_cache(self) -> dict[str, tuple[str | None, int]]:
+        """Optional lookup cache. Existing v1 databases need no migration."""
+        if not self._connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fix_pr_cache'"
+        ).fetchone():
+            return {}
+        return {
+            url: (pr, checked) for url, pr, checked in self._connection.execute(
+                "SELECT commit_url, pr_url, checked_at FROM fix_pr_cache"
+            )
+        }
+
+    def pending_fix_commits(self, commits: set[str]) -> list[str]:
+        # Try unseen commits first. Refresh misses after one day, oldest first,
+        # so one large package cannot permanently block the end of the queue.
+        cache = self._fix_pr_cache()
+        cutoff = time() - 86400
+        candidates = []
+        for commit in commits:
+            pr, checked = cache.get(commit, (None, 0))
+            if pr is None and checked < cutoff:
+                candidates.append((checked, commit))
+        return [commit for _, commit in sorted(candidates)]
+
+    def cache_fix_prs(self, pairs: dict[str, str | None]) -> None:
+        if not pairs:
+            return
+        with self._connection as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS fix_pr_cache "
+                "(commit_url TEXT PRIMARY KEY, pr_url TEXT, checked_at INTEGER NOT NULL)"
+            )
+            checked_at = int(time())
+            db.executemany(
+                """INSERT INTO fix_pr_cache (commit_url, pr_url, checked_at) VALUES (?, ?, ?)
+                   ON CONFLICT(commit_url) DO UPDATE SET
+                   pr_url = excluded.pr_url, checked_at = excluded.checked_at
+                   WHERE fix_pr_cache.pr_url IS NULL""",
+                [(url, pr, checked_at) for url, pr in pairs.items()],
+            )
+
     def query(
         self, ecosystem: str | None = None, package: str | None = None
     ) -> list[Vulnerability]:
@@ -348,13 +390,22 @@ class Repository:
                 "SELECT payload FROM vulnerabilities ORDER BY canonical_id"
             )
         ]
-        if ecosystem is None and package is None:
-            return results
-        return [
-            item for item in results
-            if any(
-                (ecosystem is None or affected["ecosystem"] == ecosystem)
-                and (package is None or affected["package"] == normalize_package(package, affected["ecosystem"]))
-                for affected in item["affected"]
-            )
-        ]
+        if ecosystem is not None or package is not None:
+            results = [
+                item for item in results
+                if any(
+                    (ecosystem is None or affected["ecosystem"] == ecosystem)
+                    and (package is None or affected["package"] == normalize_package(package, affected["ecosystem"]))
+                    for affected in item["affected"]
+                )
+            ]
+        # Attach cached links only while the corresponding tagged commit
+        # is still present. Old rows cannot infer fixes from untyped URLs.
+        cache = self._fix_pr_cache() if any(item.get("fix_commits") for item in results) else {}
+        for item in results:
+            item.setdefault("fix_prs", [])
+            commits = item.setdefault("fix_commits", [])
+            if commits:
+                matches = {cache[c][0] for c in commits if c in cache and cache[c][0]}
+                item["fix_prs"] = sorted(set(item["fix_prs"]) | matches)
+        return results

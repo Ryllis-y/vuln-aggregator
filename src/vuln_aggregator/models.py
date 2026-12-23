@@ -4,7 +4,7 @@ import math
 import re
 from copy import deepcopy
 from datetime import UTC, datetime
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, NotRequired, Protocol, TypedDict
 
 Source = Literal["osv", "ghsa", "nvd", "cisa_kev", "cnnvd"]
 
@@ -49,6 +49,7 @@ class SourceRecord(SourceRef):
     affected: list[AffectedPackage]
     cvss: list[Cvss]
     references: list[str]
+    fix_references: NotRequired[list[str]]
     updated_at: str | None
     withdrawn_at: str | None
 
@@ -68,6 +69,8 @@ class Vulnerability(TypedDict):
     affected: list[AffectedEvidence]
     cvss: list[CvssEvidence]
     references: list[str]
+    fix_prs: list[str]
+    fix_commits: list[str]
     kev: bool | None
     kev_as_of: str | None
     warnings: list[str]
@@ -194,6 +197,12 @@ def normalize_record(record: SourceRecord) -> SourceRecord:
     result["source_id"] = normalize_identifier(result["source_id"])
     result["aliases"] = sorted({normalize_identifier(value) for value in _strings(result["aliases"])})
     result["references"] = sorted(set(_strings(result["references"])))
+    if "fix_references" in result:
+        fixes = set(_strings(result.pop("fix_references")))
+        if not fixes.issubset(result["references"]):
+            raise ValueError("Fix references must also appear in references")
+        if fixes:
+            result["fix_references"] = sorted(fixes)
     for field in ("updated_at", "withdrawn_at"):
         if result[field] is not None:
             result[field] = utc_timestamp(result[field])

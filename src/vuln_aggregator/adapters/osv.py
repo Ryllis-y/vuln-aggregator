@@ -72,13 +72,23 @@ def _severity(raw: dict[str, Any]) -> list[Cvss]:
 
 def _normalize(raw: dict[str, Any]) -> SourceRecord:
     affected = [_affected(entry) for entry in object_list(raw.get("affected", []))]
-    return {
+    references: set[str] = set()
+    fixes: set[str] = set()
+    for item in object_list(raw.get("references", [])):
+        url = required_text(item.get("url"))
+        references.add(url)
+        if item.get("type") == "FIX":
+            fixes.add(url)
+    record: SourceRecord = {
         "source": "osv", "source_id": required_text(raw.get("id")),
         "aliases": sorted({value.upper() for value in strings(raw.get("aliases", []))}),
         "affected": [entry for entry in affected if entry is not None], "cvss": _severity(raw),
-        "references": sorted({required_text(item.get("url")) for item in object_list(raw.get("references", []))}),
+        "references": sorted(references),
         "updated_at": required_text(raw.get("modified")), "withdrawn_at": optional_text(raw.get("withdrawn")),
     }
+    if fixes:
+        record["fix_references"] = sorted(fixes)
+    return record
 
 
 class OsvAdapter:
