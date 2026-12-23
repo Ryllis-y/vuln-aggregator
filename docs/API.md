@@ -35,6 +35,7 @@
 | `affected` | 对象数组 | 每项包含 `ecosystem`、`package`、`ranges`、`fixed_versions`。`ranges` 用 `kind: events` 保存原始版本事件，或用 `kind: expression` 保存版本表达式。 |
 | `cvss` | 对象数组 | 每项含 `version`、`vector`、`score`。缺失字段可用 `null`，保留各来源给出的评分信息。 |
 | `references` | 字符串数组 | 上游公告与参考链接。 |
+| `fix_references` | 可选字符串数组 | 上游明确标注的修复链接，必须来自同一条记录的 `references`。旧记录可以省略。 |
 | `updated_at` | UTC 时间字符串或 `null` | 上游更新时间。 |
 | `withdrawn_at` | UTC 时间字符串或 `null` | 上游明确撤回时填写。撤回记录保留用于追溯，从有效聚合结果排除。 |
 
@@ -46,6 +47,7 @@
 - `sources` 按规范化后的 `(source, source_id)` 列出公告证据，不按来源名称单独去重。同一 CVE 可以同时包含 OSV 中的 GHSA 编号、PYSEC 编号及 GitHub Advisory 中的 GHSA 编号；这表示三份公告证据，不是三条漏洞。重复导入相同公告只保留最新有效记录。展示时使用 `source:source_id` 区分证据；按来源统计时可另行统计不同的 `source` 值。
 - `affected` 保留各公告和各包的版本证据，每项增加 `source` 和 `source_id`，便于看见冲突。即使修复版本相同也不得丢失证据归属。
 - `cvss` 保留所有可用的版本、分数和向量，每项同样带来源。`references` 为去重后的引用列表。`warnings` 记录字段冲突或别名归属不明确的问题。
+- `fix_prs` 与 `fix_commits` 是排序、去重后的 GitHub 修复 PR 和修复提交 URL 数组，缺失时为 `[]`。聚合只使用当前有效公告明确标记的证据。仓储查询还会加入按修复提交核验并缓存的 PR。原始 `references`、风险分数和排序均不受影响。
 - `kev` 为 `true`、`false` 或 `null`。有 CVE 命中最新成功的完整 KEV 快照时为 `true`，确认完整快照且所有匹配 CVE 均未收录时为 `false`。缺少可匹配的 CVE 或完整快照时为 `null`。`kev_as_of` 记录采用的快照时间。
 
 ### 合并规则
@@ -71,6 +73,14 @@
 - `export --only-packages` 仅排除没有受影响包证据的记录，默认行为仍导出全部条目；`--ecosystem`、`--package` 可组合筛选。报告 schema 1.0 不变，每个文件以原子替换方式更新。日志、数据库和报告文件必须不同。
 
 ## CLI 与 JSON 报告
+
+### 修复 PR
+
+- `sync` 和 `daily` 默认采集公告标明的修复链接。加上 `--resolve-fix-prs` 后，所选来源同步成功时，再尝试核对已知修复提交。按指定包和显式 CVE 的并集筛选，无筛选条件时使用库内全部有效记录。核验限额、缓存和异常处理见[数据来源说明](DATA_SOURCES.md#修复-pr-的核验规则)。
+- `query` 按行显示 `fix_pr=<URL>`。`query --json`、`export`、`daily` 和离线 `demo` 都输出 `fix_prs` 与 `fix_commits`。`query` 和 `export` 可加 `--only-fix-prs`，在应用 `--limit` 之前排除没有修复 PR 的记录。
+- 旧库缺少链接类型时两个数组均为空。按原包名和生态重新同步可补齐来源标记，无需清库。可选表 `fix_pr_cache` 在首次保存查找结果时创建，数据库版本仍为 1。报告沿用 1.0，读取早期报告时可将两个新增字段的缺省值设为 `[]`。
+
+### 基本命令
 
 项目配置指定 SQLite 路径、包与 CVE 样本范围。以下命令名为首版契约。
 
@@ -132,6 +142,8 @@ B 向 C 提供除 `priority` 外的条目字段。C 加入评分后形成以下�
       ],
       "cvss": [{"source": "ghsa", "source_id": "GHSA-2222-3333-4444", "version": "3.1", "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N", "score": 7.5}],
       "references": ["https://example.com/ghsa/demo-1", "https://example.com/osv/demo-1"],
+      "fix_prs": [],
+      "fix_commits": [],
       "kev": null,
       "kev_as_of": null,
       "warnings": [],
@@ -187,7 +199,7 @@ CISA KEV 批次必须声明 `snapshot`，由适配器保证它是完整目录。
 
 [来源批次](../tests/fixtures/source-batches.json) 包含原有 OSV、GHSA 两条输入及空的完整 KEV 目录；[聚合结果](../tests/fixtures/expected-vulnerabilities.json) 不含 C 的 `priority`，可直接用于评分与查询联调。两条输入合并为一个 CVE，保留两个来源及两份版本证据，KEV 为 `false`。这些编号、包、链接和时间均为合成数据。
 
-在仓库根目录执行原 README 测试命令，`tests/test_merge.py`、`tests/test_storage.py` 与 `tests/test_b_acceptance.py` 覆盖 B 的验收项，包括 SQLite 写入异常、原检查点不变、重新打开旧库和同批重试成功，以及增量结果与全量聚合一致。CLI、评分与同步编排由 C 接入；本轮不改变共享 JSON 字段及报告版本 `1.0`。
+在仓库根目录执行 README 测试命令。`tests/test_merge.py`、`tests/test_storage.py` 与 `tests/test_b_acceptance.py` 覆盖 SQLite 写入异常、原检查点不变、重新打开旧库和同批重试成功，以及增量结果与全量聚合一致。`tests/test_fix_links.py` 和 `tests/test_github_pr.py` 覆盖修复证据、旧库读取、缓存及离线导出。
 
 ### SQLite 版本与备份
 
